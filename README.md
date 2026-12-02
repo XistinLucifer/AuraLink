@@ -23,9 +23,9 @@ A high-quality RAOP audio receiver implementation for ESP32 boards with external
 
 ### Default I²S Pin Configuration
 
-- BCK (Bit Clock): GPIO 26
+- BCK (Bit Clock): GPIO 33
 - WS (Word Select/LRCLK): GPIO 25
-- DOUT (Data Out): GPIO 22
+- DOUT (Data Out): GPIO 32
 
 Pins can be reconfigured via the web interface.
 
