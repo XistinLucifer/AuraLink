@@ -1,47 +1,39 @@
-name: Build AirPlay firmware
-
-# Builds the AirPlay firmware for the ORIGINAL ESP32 (ESP32-WROVER-E) with
-# ESP-IDF v5.5.1 and publishes every image needed for flashing.
-# Run it from the "Actions" tab with "Run workflow", or it runs on every push.
+name: Build ESP32-S3 AirPlay 2 firmware
 
 on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out project
+      - name: Check out source and OLED submodule
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Build with ESP-IDF v5.5.1 (target esp32)
+      - name: Build firmware for ESP32-S3 N16R8
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.5.1
-          target: esp32
+          esp_idf_version: v6.1
+          target: esp32s3
           path: .
           command: |
-            idf.py build
-            idf.py size
+            set -e
+            idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3" build
             cd build
-            esptool.py --chip esp32 merge_bin -o AirPlay-full-flash.bin @flash_args
+            esptool.py --chip esp32s3 merge_bin --format raw -o AirPlay-ESP32S3-N16R8-factory.bin $(cat flash_args)
+            cp AirPlay-ESP32S3-N16R8-factory.bin ../AirPlay-ESP32S3-N16R8-factory.bin
 
-      - name: Show build results
-        run: |
-          ls -l build/*.bin build/bootloader/bootloader.bin build/partition_table/partition-table.bin
-          grep -E "CONFIG_IDF_TARGET=|CONFIG_SPIRAM=|CONFIG_ESPTOOLPY_FLASHSIZE=" build/../sdkconfig
-
-      - name: Upload firmware
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AirPlay-firmware
+          name: AirPlay-ESP32S3-N16R8
           path: |
-            build/AirPlay.bin
-            build/AirPlay-full-flash.bin
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin
-            build/ota_data_initial.bin
-            build/flasher_args.json
+            AirPlay-ESP32S3-N16R8-factory.bin
             sdkconfig
-            partitions.csv
+            components/boards/partitions-16m.csv

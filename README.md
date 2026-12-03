@@ -1,232 +1,61 @@
-# ESP Air Sync
-## An ESP32 Remote Audio Output Protocol (AirPlay1) Receiver
-
-A high-quality RAOP audio receiver implementation for ESP32 boards with external PSRAM and a PCM5102a DAC, featuring multi-room synchronization and robust audio buffering.
-
-## Features
-
-- **AirPlay Audio Streaming**: Full AirPlay 1 protocol support with authentication
-- **Multi-room Sync**: Synchronized playback across multiple AirPlay devices
-- **High-Quality Audio**: PCM5102A DAC support via I²S (44.1kHz, 16-bit stereo)
-- **Software Volume Control**: Smooth volume adjustment
-- **ALAC Decoding**: Apple Lossless audio codec support
-- **Robust Buffering**: ~23 seconds of audio buffering with automatic drift correction
-- **WLED Audio-Reactive Sync**: Real-time FFT analysis streamed to WLED devices for audio-reactive lighting effects (optional)
-- **Web Configuration**: Simple web interface for WiFi setup and I²S pin configuration
-- **WiFi Provisioning**: Easy setup via captive portal
-
-## Hardware Requirements
-
-- **ESP32-WROVER-B** (4MB PSRAM required)
-- **PCM5102A DAC** or compatible I²S DAC
-- Power supply (5V recommended)
-
-### Default I²S Pin Configuration
-
-- BCK (Bit Clock): GPIO 33
-- WS (Word Select/LRCLK): GPIO 25
-- DOUT (Data Out): GPIO 32
-
-Pins can be reconfigured via the web interface.
-
-## Setup
-
-### Prerequisites
-
-- [ESP-IDF v5.5.1](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32/get-started/index.html)
-- Python 3.8+
-
-### Building and Flashing
-
-1. Clone the repository:
-```bash
-git clone https://github.com/jptrsn/esp-airsync.git
-cd esp-airsync
-```
-
-2. Set up ESP-IDF environment:
-```bash
-. ~/esp/esp-idf/export.sh
-```
-
-3. Configure (optional):
-```bash
-idf.py menuconfig
-```
-
-4. Build:
-```bash
-idf.py build
-```
-
-5. Flash to device:
-```bash
-idf.py -p /dev/ttyUSB0 flash monitor
-```
-
-### Initial Configuration
-
-1. On first boot, the device creates a WiFi access point named `ESP-AIRSYNC-XXXXXX`
-2. Connect to this network (it is open, no password)
-3. Navigate to `192.168.4.1` in your browser
-4. Enter your WiFi credentials and configure I²S pins if needed
-5. Configure device name, if desired
-5. Reboot device to save settings and connect to configured wifi
-
-### Firmware updates
-
-This AirPlay build has no over-the-air update: flash `AirPlay-full-flash.bin` at address `0x0` over USB
-(see `docs/AirPlay-Guide.md`).
-
-## WLED Audio-Reactive Sync
-
-esp-airsync can stream real-time FFT audio analysis to a WLED device, enabling audio-reactive lighting effects synchronized to your music.
-
-### Requirements
-
-- A WLED device running on an ESP32 (ESP8266 is not supported for audio sync)
-- WLED firmware with the AudioReactive usermod enabled
-
-### WLED Device Setup
-
-1. Open the WLED web interface on your WLED device
-2. Navigate to **Config → Usermods**
-3. Scroll to the **AudioReactive** section at the bottom
-4. Set **Sync mode** from `Off` to `Receive`
-5. Save and reboot the WLED device
-
-### esp-airsync Configuration
-
-In the esp-airsync web interface, configure the following settings and reboot to apply:
-
-| Setting | Description |
-|---|---|
-| **Enabled** | Enable or disable WLED sync |
-| **Host** | IP address or multicast group of your WLED device (default: `239.0.0.1` for multicast) |
-| **Port** | UDP port for audio sync packets (default: `11988`) |
-| **Channel** | Audio channel to analyse: `mono` (L+R mixdown), `left`, or `right` |
-
-> **Note**: All configuration changes require a reboot to take effect.
-
-### How It Works
-
-Audio frames are captured at the point of I²S output — when audio is actually playing — and passed through a 1024-point FFT. The resulting 16-band frequency spectrum is packed into a WLED V2 UDP audio sync packet and sent to the configured destination. This produces lighting effects that are accurately synchronized to the audio you hear.
-
-### Usage
-
-Once configured:
-1. Device appears as the configured device name in your AirPlay device list
-2. Select it from iTunes, OwnTone, or any AirPlay-compatible application
-3. Audio streams with automatic synchronization for multi-room playback
-
-## Architecture
-
-- **RTSP Server**: Handles AirPlay control protocol
-- **RTP Receiver**: Manages audio packet reception, ALAC decoding, and jitter buffering
-- **Audio Buffer**: Large PSRAM-based ring buffer with timing-aware playback (Core 1)
-- **I²S Output**: Hardware audio interface with software volume control (Core 1)
-- **WLED Sync**: FFT computation (Core 0) and UDP sender (Core 1) for audio-reactive lighting
-- **Timing Sync**: NTP-based synchronization for multi-room playback
-
-## Credits and Acknowledgments
-
-This project builds upon and incorporates code from:
-
-### Squeezelite-ESP32
-- **Project**: [https://github.com/sle118/squeezelite-esp32](https://github.com/sle118/squeezelite-esp32)
-- **Contributors**: Philippe G., Sebastien, and contributors
-- **Used for**: RTP packet handling, jitter buffer implementation, audio buffering architecture, and timing synchronization logic
-- **License**: GPL v3 / MIT (components vary)
-
-### Shairport-sync
-- **Project**: [https://github.com/mikebrady/shairport-sync](https://github.com/mikebrady/shairport-sync)
-- **Author**: Mike Brady and contributors
-- **Used for**: RTSP protocol handling, RSA authentication with mbedtls v3, and AirPlay protocol reference
-- **License**: GPL v2+
-
-### ALAC Decoder
-- Apple Lossless Audio Codec decoder
-- **License**: Apache 2.0
-
-Special thanks to the developers of these projects for their excellent work in reverse-engineering and implementing the AirPlay protocol.
-
-## License
-
-This project is licensed under the **GNU General Public License v3.0** - see the [LICENSE](LICENSE) file for details.
-
-This license was chosen to maintain compatibility with the GPL-licensed components from squeezelite-esp32 and shairport-sync.
-
-## Technical Details
-
-### Memory Usage
-- **PSRAM**: ~2.7MB for audio buffers (RTP jitter buffer + ring buffer)
-- **DRAM**: ~180KB for code and data
-- **Flash**: ~900KB application binary
-
-### Network Requirements
-- 2.4GHz WiFi (ESP32 limitation)
-- Multicast DNS (mDNS) support on your network
-- UDP ports for RTP, control, and timing packets (dynamically allocated)
-
-## Troubleshooting
-
-### Device not appearing in AirPlay list
-- Ensure device and client are on the same network
-- Check that mDNS/Bonjour is not blocked by firewall
-- Verify device has successfully connected to WiFi (check serial monitor)
-
-### Audio dropouts or stuttering
-- Check WiFi signal strength
-- Check for interference from other 2.4GHz sources (microwaves, other wifi routers)
-- Monitor for "Buffer full" or "Skipping late frame" warnings in logs
-
-### Authentication failures
-- RSA authentication errors indicate mbedtls issues
-- Ensure ESP-IDF v5.5.1 is being used
-
-## Development
-
-### Project Structure
-```
-esp-airsync/
-├── main/                   # Main application code
-├── components/
-│   ├── esp-raop-receiver/ # Full RAOP library
-│   ├── i2s_output/        # I²S DAC interface
-└── partitions.csv         # Flash partition table
-```
-
-### Building with Debug Symbols
-```bash
-idf.py menuconfig
-# Compiler options → Optimization Level → Debug (-Og)
-idf.py build
-```
-
-## Contributing
-
-Contributions are welcome! Please:
-1. Fork the repository on GitHub
-2. Create a feature branch
-3. Make your changes with clear commit messages
-4. Submit a pull request
-
-## Known Limitations
-
-- AirPlay 1 only (AirPlay 2 not supported)
-- No video support
-- 2.4GHz WiFi only (ESP32 hardware limitation)
-
-## Future Enhancements
-
-- [ ] Additional DAC support (I²S variants)
-- [ ] Additional board variant builds
-- [ ] Additional WLED sync customization (band scaling, sensitivity)
-
-## Support
-
-For issues, questions, or contributions, please use the GitHub issue tracker.
-
----
-
-**Note**: AirPlay is a trademark of Apple Inc. This project is an independent implementation and is not affiliated with or endorsed by Apple Inc.
+# ESP32-S3 AirPlay 2 speaker
+
+AirPlay 2 audio receiver for an ESP32-S3 N16R8 development board, PCM5102 I2S
+DAC, and 0.96-inch SSD1306 OLED. The OLED shows the current track title and
+artist. Firmware is built by GitHub Actions; no local ESP-IDF setup is needed.
+
+The receiver firmware is based on the open-source
+[rbouteiller/airplay-esp32](https://github.com/rbouteiller/airplay-esp32)
+project, pinned from commit
+[`35be6fcb58f7224a50b9f8500482fa8a2a989307`](https://github.com/rbouteiller/airplay-esp32/commit/35be6fcb58f7224a50b9f8500482fa8a2a989307).
+Its AirPlay 2, audio, display, and networking code is retained under the
+upstream GPL-3.0-or-later license and notices.
+
+## Wiring
+
+| ESP32-S3 N16R8 | PCM5102 | OLED (I2C) |
+| --- | --- | --- |
+| GPIO 8 | SCK / MCLK | |
+| GPIO 11 | BCK / BCLK | |
+| GPIO 13 | LCK / LRCK | |
+| GPIO 12 | DIN | |
+| GPIO 1 | | SDA |
+| GPIO 2 | | SCL |
+| 3.3 V | VCC | VCC |
+| GND | GND | GND |
+
+The OLED defaults to SSD1306 at I2C address `0x3C`, with SDA on GPIO 1 and SCL
+on GPIO 2. Its I2S and I2C pin
+assignments are set in `config/sdkconfig.defaults.esp32s3` and
+`config/sdkconfig.defaults.airplay-s3`. Check your board's pin labels before
+wiring; do not connect the DAC's analog outputs to the ESP32.
+
+## Build firmware with GitHub Actions
+
+1. Push this repository to GitHub.
+2. Open **Actions** and run **Build ESP32-S3 AirPlay 2 firmware** (pushes also
+   trigger it automatically).
+3. Download the `AirPlay-ESP32S3-N16R8` artifact from the completed workflow.
+   `AirPlay-ESP32S3-N16R8-factory.bin` is the merged image for flashing at
+   address `0x0`.
+
+The workflow checks out the OLED graphics submodule and builds with ESP-IDF
+6.1 for the ESP32-S3 target. The N16 profile uses the 16 MB partition map with
+dual OTA slots. No firmware build is required on the local machine.
+
+## Initial setup
+
+On first boot, connect to the device's setup Wi-Fi network and open
+`http://192.168.4.1/`. Enter the 2.4 GHz Wi-Fi credentials and save; the
+receiver restarts and appears as an AirPlay 2 speaker on the same network.
+The existing web UI layout and visual styling are retained for setup and
+device configuration. The overview also shows the live track title and artist.
+
+## License and dependencies
+
+This project follows the upstream
+[GPL-3.0-or-later license](LICENSE). See [LICENSE-EXCEPTION](LICENSE-EXCEPTION)
+for the additional permission covering Espressif binary components and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for dependency licenses.
+AirPlay is an Apple trademark; this independent project is not affiliated with
+or endorsed by Apple.

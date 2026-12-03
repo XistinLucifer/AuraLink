@@ -1,320 +1,596 @@
-#include <stdio.h>
-#include <string.h>
+// SPDX-FileCopyrightText: 2026 airplay-esp32 contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "audio_output.h"
+#include "audio_receiver.h"
+#include "buttons.h"
+#include "spiram_task.h"
+#include "display.h"
+#include "dns_server.h"
+#include "ethernet.h"
+#include "led.h"
+#include "hap.h"
+#include "mdns_airplay.h"
+#include "nvs_flash.h"
+#include "playback_control.h"
+#include "playback_events.h"
+#include "ptp_clock.h"
+#include "rtsp_server.h"
+#include "settings.h"
+#include "web_server.h"
+#include "log_stream.h"
+#include "wifi.h"
+#include "spiffs_storage.h"
+
+#ifdef CONFIG_BT_A2DP_ENABLE
+#include "a2dp_sink.h"
+#include "bt_coex.h"
+#endif
+
+#ifdef CONFIG_USB_AUDIO_SINK
+#include "usb_audio_sink.h"
+#endif
+
+#ifdef CONFIG_SOFTWARE_EQ
+#include "audio_eq.h"
+#endif
+
+#ifdef CONFIG_SOFTWARE_EQ_AB
+#include "eq_ab.h"
+#endif
+
+#ifdef CONFIG_SENDSPIN_ENABLE
+#include "sendspin.h"
+#endif
+
+#ifdef CONFIG_DAC_TAS57XX
+#include "dac_tas57xx.h"
+#endif
+
+#ifdef CONFIG_DAC_TAS58XX
+#include "dac_tas58xx.h"
+#endif
+
+#include "iot_board.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_system.h"
-#include "esp_log.h"
-#include "esp_heap_caps.h"
-#include "esp_wifi.h"
-#include "nvs_flash.h"
-
-#include "wifi_manager.h"
-#include "web_server.h"
-#include "i2s_output.h"
-#include "esp_raop_receiver.h"
-#include "config_manager.h"
-#include "esp_mac.h"
-#include "lwip/udp.h"
-#include "lwip/dns.h"
-#include "esp_netif.h"
-#include "esp_app_desc.h"
-#include "wled_sync.h"
 
 static const char *TAG = "main";
 
-// Playback state for the periodic diagnostics line (updated from RAOP events)
-static const char *s_playback_state = "idle";
-#define AIRPLAY_SAMPLE_RATE_HZ 44100   // fixed by the RAOP/I2S pipeline
+// AP mode IP address (192.168.4.1 in network byte order)
+#define AP_IP_ADDR 0x0104A8C0
 
-// One-line system health report: heap, PSRAM, Wi-Fi, playback, sample rate.
-// Buffer underruns are reported by audio_buffer's own 5 s health line.
-static void log_diagnostics(void)
-{
-    wifi_ap_record_t ap;
-    int rssi = 0;
-    bool have_rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK);
-    if (have_rssi) rssi = ap.rssi;
+static bool s_airplay_started = false;
+static bool s_airplay_infrastructure_ready = false;
+static bool s_audio_output_ready = false;
 
-    ESP_LOGI(TAG,
-             "diag: wifi=%s rssi=%d dBm | internal free=%u min=%u largest=%u | "
-             "psram free=%u largest=%u | playback=%s rate=%d Hz",
-             wifi_manager_is_connected() ? "up" : "DOWN", rssi,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
-             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
-             s_playback_state, AIRPLAY_SAMPLE_RATE_HZ);
+/* Task stacks and ordinary malloc() need byte-addressable internal RAM.
+ * MALLOC_CAP_INTERNAL on its own also counts the leftover IRAM that is added
+ * to the heap, which is 32-bit access only, so it reports headroom no stack
+ * can ever use. */
+#define MAIN_DRAM_CAPS (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+
+// DRAM is the binding constraint on ESP32 targets carrying WiFi and the BT
+// controller at once.  Logging it per startup stage attributes a shortage to
+// the subsystem that caused it instead of to whoever allocates next.
+static void log_dram(const char *stage) {
+  ESP_LOGI(TAG, "DRAM after %-14s: %6lu free, %6lu largest, %6lu SPIRAM", stage,
+           (unsigned long)heap_caps_get_free_size(MAIN_DRAM_CAPS),
+           (unsigned long)heap_caps_get_largest_free_block(MAIN_DRAM_CAPS),
+           (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
-static httpd_handle_t web_server = NULL;
-static raop_handle_t *raop_handle = NULL;
-static struct udp_pcb *dns_pcb = NULL;
-
-// Audio output callback - forwards to I2S hardware
-static void audio_output_callback(const uint8_t *data, size_t len, void *user_ctx)
-{
-    i2s_output_write(data, len);
+// audio_output_init() creates the I2S channel and must run exactly once.
+// AirPlay does it lazily, but it is not the only consumer: the USB sink
+// writes to the same channel and can start with no network at all.
+static esp_err_t ensure_audio_output(void) {
+  if (s_audio_output_ready) {
+    return ESP_OK;
+  }
+  esp_err_t err = audio_output_init();
+  if (err == ESP_OK) {
+    s_audio_output_ready = true;
+  }
+  return err;
 }
 
-static void raop_event_handler(raop_event_t event, void *event_data, void *user_ctx)
-{
-    switch (event) {
-        case RAOP_EVENT_CONNECTED:
-            s_playback_state = "connected";
-            ESP_LOGI(TAG, "AirPlay: client connected");
-            break;
-        case RAOP_EVENT_DISCONNECTED:
-            s_playback_state = "idle";
-            ESP_LOGI(TAG, "AirPlay: client disconnected");
-            break;
-        case RAOP_EVENT_BUFFERING:
-            s_playback_state = "buffering";
-            ESP_LOGI(TAG, "AirPlay: buffering");
-            break;
-        case RAOP_EVENT_PLAYING:
-            s_playback_state = "playing";
-            ESP_LOGI(TAG, "AirPlay: playing");
-            break;
-        case RAOP_EVENT_PAUSED:
-            s_playback_state = "paused";
-            ESP_LOGI(TAG, "AirPlay: paused");
-            break;
-        case RAOP_EVENT_STOPPED:
-            s_playback_state = "stopped";
-            ESP_LOGI(TAG, "AirPlay: stopped");
-            break;
-        case RAOP_EVENT_VOLUME: {
-            float volume = *(float *)event_data;
-            ESP_LOGI(TAG, "AirPlay: volume %.2f", volume);
-            break;
-        }
-        case RAOP_EVENT_METADATA: {
-            raop_metadata_t *meta = (raop_metadata_t *)event_data;
-            ESP_LOGI(TAG, "AirPlay: %s - %s", meta->artist, meta->title);
-            break;
-        }
-        case RAOP_EVENT_ARTWORK: {
-            raop_artwork_t *art = (raop_artwork_t *)event_data;
-            ESP_LOGI(TAG, "AirPlay: artwork %zu bytes", art->len);
-            break;
-        }
-        case RAOP_EVENT_PROGRESS: {
-            raop_progress_t *progress = (raop_progress_t *)event_data;
-            ESP_LOGI(TAG, "AirPlay: progress %lu/%lu ms",
-                     progress->current_ms, progress->total_ms);
-            break;
-        }
-        case RAOP_EVENT_STALLED:
-            s_playback_state = "STALLED";
-            ESP_LOGW(TAG, "AirPlay: stream stalled");
-            break;
-        default:
-            break;
+static void start_airplay_services(void) {
+  if (s_airplay_started) {
+    return;
+  }
+
+  ESP_LOGI(TAG, "Starting AirPlay services...");
+
+  // One-time infrastructure init (PTP, HAP, audio receiver/output)
+  if (!s_airplay_infrastructure_ready) {
+    esp_err_t err = ptp_clock_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+      ESP_LOGE(TAG, "Failed to init PTP clock: %s", esp_err_to_name(err));
+      s_airplay_started = false;
+      return;
     }
+
+    ESP_ERROR_CHECK(hap_init());
+    ESP_ERROR_CHECK(audio_receiver_init());
+    ESP_ERROR_CHECK(ensure_audio_output());
+    mdns_airplay_init();
+    s_airplay_infrastructure_ready = true;
+  }
+
+  audio_output_start();
+
+  ESP_ERROR_CHECK(rtsp_server_start());
+
+  s_airplay_started = true;
+  playback_control_set_source(PLAYBACK_SOURCE_AIRPLAY);
+  ESP_LOGI(TAG, "AirPlay ready");
+  log_dram("airplay");
 }
+#if defined(CONFIG_BT_A2DP_ENABLE) || defined(CONFIG_USB_AUDIO_SINK)
+static void stop_airplay_services(void) {
+  if (!s_airplay_started) {
+    return;
+  }
 
-static void start_airplay_receiver(const app_config_t *app_config)
-{
-    ESP_LOGI(TAG, "WLED enabled: %d, host: %s, port: %u",
-             app_config->wled_enabled, app_config->wled_host, app_config->wled_port);
+  ESP_LOGI(TAG, "Stopping AirPlay services...");
 
-    if (app_config->wled_enabled) {
-        wled_sync_config_t wled_cfg = {
-            .dest_host    = app_config->wled_host,
-            .dest_port    = app_config->wled_port,
-            .channel_mode = (wled_channel_mode_t)app_config->wled_channel,
-        };
-        esp_err_t err = wled_sync_init(&wled_cfg);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "WLED sync init failed: %s — continuing without it",
-                     esp_err_to_name(err));
-        }
-    }
+  rtsp_server_stop();
+  audio_output_stop();
 
-    raop_config_t config = {
-        .device_name     = app_config->device_name,
-        .mdns_hostname   = "airplay",   // advertised as airplay.local
-        .volume_mode     = RAOP_VOLUME_SOFTWARE,
-        .mdns_mode       = RAOP_MDNS_MANAGED,
-        .audio_output_cb = audio_output_callback,
-        .event_cb        = raop_event_handler,
-        .pcm_tap_cb      = app_config->wled_enabled ? wled_sync_pcm_tap : NULL,
-    };
-
-    esp_err_t err = raop_init(&config, &raop_handle);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to start AirPlay: %s", esp_err_to_name(err));
-        return;
-    }
-
-    ESP_LOGI(TAG, "AirPlay receiver started: %s", raop_get_device_name(raop_handle));
+  s_airplay_started = false;
+  playback_control_set_source(PLAYBACK_SOURCE_NONE);
+  ESP_LOGI(TAG, "AirPlay stopped");
 }
+#endif
 
-static void dns_recv_callback(void *arg, struct udp_pcb *pcb, struct pbuf *p,
-                              const ip_addr_t *addr, u16_t port)
-{
-    if (p->len < 12) {
-        pbuf_free(p);
-        return;
-    }
+static void network_monitor_task(void *pvParameters) {
+  (void)pvParameters;
+  bool had_network = ethernet_is_connected() || wifi_is_connected();
+  bool dns_running = !had_network;
+  bool wifi_started = wifi_is_connected() || !ethernet_is_connected();
+  bool had_eth = ethernet_is_connected();
 
-    // Simple DNS response - redirect everything to 192.168.4.1
-    uint8_t *dns_query = (uint8_t *)p->payload;
+  // Start captive portal DNS if no network yet
+  if (dns_running) {
+    dns_server_start(AP_IP_ADDR);
+  }
 
-    // Build DNS response
-    struct pbuf *out = pbuf_alloc(PBUF_TRANSPORT, p->len + 16, PBUF_RAM);
-    if (out) {
-        uint8_t *resp = (uint8_t *)out->payload;
-
-        // Copy query header
-        memcpy(resp, dns_query, 12);
-
-        // Set response flags
-        resp[2] = 0x81; // Response, no error
-        resp[3] = 0x80;
-        resp[7] = 0x01; // 1 answer
-
-        // Copy question section
-        memcpy(resp + 12, dns_query + 12, p->len - 12);
-
-        // Add answer section (point to our IP: 192.168.4.1)
-        uint16_t offset = p->len;
-        resp[offset++] = 0xc0; // Pointer to name
-        resp[offset++] = 0x0c;
-        resp[offset++] = 0x00; // Type A
-        resp[offset++] = 0x01;
-        resp[offset++] = 0x00; // Class IN
-        resp[offset++] = 0x01;
-        resp[offset++] = 0x00; // TTL
-        resp[offset++] = 0x00;
-        resp[offset++] = 0x00;
-        resp[offset++] = 0x3c;
-        resp[offset++] = 0x00; // Data length
-        resp[offset++] = 0x04;
-        resp[offset++] = 192;  // IP: 192.168.4.1
-        resp[offset++] = 168;
-        resp[offset++] = 4;
-        resp[offset++] = 1;
-
-        udp_sendto(pcb, out, addr, port);
-        pbuf_free(out);
-    }
-
-    pbuf_free(p);
-}
-
-static void start_dns_server(void)
-{
-    dns_pcb = udp_new();
-    if (dns_pcb) {
-        udp_bind(dns_pcb, IP_ADDR_ANY, 53);
-        udp_recv(dns_pcb, dns_recv_callback, NULL);
-        ESP_LOGI(TAG, "DNS server started on port 53");
-    }
-}
-
-void app_main(void)
-{
-    esp_err_t ret;
-
-    ESP_LOGI(TAG, "AirPlay firmware %s starting...", esp_app_get_description()->version);
-
-    // Initialize NVS
-    ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(ret);
-
-    app_config_t app_config = {0};
-    config_manager_load(&app_config);
-
-    // Initialize I2S output
-    i2s_output_init(app_config.bck_pin, app_config.ws_pin, app_config.dout_pin);
-
-    // Initialize WiFi
-    ESP_LOGI(TAG, "About to initialize WiFi manager...");
-    wifi_manager_init();
-    ESP_LOGI(TAG, "WiFi manager initialized");
-
-    if (wifi_manager_is_ap_mode()) {
-        start_dns_server();
-        ESP_LOGI(TAG, "Captive portal DNS server started (AP mode)");
-    } else {
-        ESP_LOGI(TAG, "Waiting for WiFi connection...");
-        int retry = 0;
-        while (!wifi_manager_is_connected() && retry < 240) {
-            vTaskDelay(pdMS_TO_TICKS(500));
-            retry++;
-
-            if (retry % 4 == 0) {  // Log every 2 seconds
-                ESP_LOGI(TAG, "Still waiting for IP... (%d/60)", retry/2);
-                // Manually check if IP was assigned
-                esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-                if (netif) {
-                    esp_netif_ip_info_t ip_info;
-                    if (esp_netif_get_ip_info(netif, &ip_info) == ESP_OK && ip_info.ip.addr != 0) {
-                        ESP_LOGE(TAG, "DHCP assigned IP but event never fired! IP: " IPSTR, IP2STR(&ip_info.ip));
-                        // Manually set connected state
-                        // We need to add a function to do this
-                        break;
-                    }
-                }
-            }
-
-            if (!wifi_manager_is_connected()) {
-                esp_netif_ip_info_t ip_info;
-                esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-                if (netif && esp_netif_get_ip_info(netif, &ip_info) == ESP_OK) {
-                    if (ip_info.ip.addr != 0) {
-                        ESP_LOGI(TAG, "DHCP assigned IP but event didn't fire! IP: " IPSTR, IP2STR(&ip_info.ip));
-                    }
-                }
-            }
-        }
-    }
-
-    // Start web server for configuration
-    web_server = web_server_start();
-
-    // Wait for WiFi connection (give it some time)
-    ESP_LOGI(TAG, "Waiting for network...");
+  while (1) {
     vTaskDelay(pdMS_TO_TICKS(2000));
 
-    // Wait for WiFi connection with proper timeout
-    if (!wifi_manager_is_ap_mode()) {
+    bool eth_up = ethernet_is_connected();
+    bool wifi_up = wifi_is_connected();
+    bool has_network = eth_up || wifi_up;
 
-        if (wifi_manager_is_connected()) {
-            ESP_LOGI(TAG, "Connected! IP: %s", wifi_manager_get_ip());
-
-            // Give network a moment to stabilize
-            vTaskDelay(pdMS_TO_TICKS(1000));
-
-            // Now start AirPlay receiver
-            start_airplay_receiver(&app_config);
-        } else {
-            ESP_LOGE(TAG, "Failed to connect to WiFi after 30 seconds");
-        }
+    // Ethernet just came up — stop WiFi entirely
+    if (eth_up && !had_eth && wifi_started) {
+      ESP_LOGI(TAG, "Ethernet connected — stopping WiFi");
+      wifi_stop();
+      wifi_started = false;
+      wifi_up = false;
     }
 
-    ESP_LOGI(TAG, "System ready!");
-
-    if (wifi_manager_is_connected()) {
-        ESP_LOGI(TAG, "Connected to WiFi");
-        ESP_LOGI(TAG, "IP Address: %s", wifi_manager_get_ip());
-        ESP_LOGI(TAG, "Ready to receive AirPlay streams!");
+    // Ethernet dropped — bring up WiFi (AP + STA)
+    if (!eth_up && had_eth) {
+      ESP_LOGI(TAG, "Ethernet down — starting WiFi as fallback");
+      wifi_init_apsta(NULL, NULL);
+      wifi_started = true;
     }
 
-    // Main loop - could add status monitoring here
-    while (1) {
-        vTaskDelay(pdMS_TO_TICKS(10000));
+    had_eth = eth_up;
 
-        // Periodic status log
-        ESP_LOGI(TAG, "Status: WiFi=%s, IP=%s",
-                 wifi_manager_is_connected() ? "Connected" : "Disconnected",
-                 wifi_manager_get_ip());
-        log_diagnostics();
+    if (has_network == had_network) {
+      continue;
     }
+
+    if (has_network) {
+      ESP_LOGI(TAG, "Network up (eth=%s, wifi=%s)", eth_up ? "yes" : "no",
+               wifi_up ? "yes" : "no");
+      // Starting AirPlay here would put its playback task back on I2S
+      // underneath whoever is already driving it; each owner restarts the
+      // services itself once it goes idle.
+      bool output_owned = false;
+#ifdef CONFIG_USB_AUDIO_SINK
+      output_owned = output_owned || usb_audio_sink_is_streaming();
+#endif
+      if (!output_owned) {
+        start_airplay_services();
+      }
+      if (dns_running) {
+        dns_server_stop();
+        dns_running = false;
+      }
+    } else {
+      if (!dns_running) {
+        dns_server_start(AP_IP_ADDR);
+        dns_running = true;
+      }
+    }
+
+    had_network = has_network;
+  }
+}
+
+#ifdef CONFIG_USB_AUDIO_SINK
+// The USB host and AirPlay cannot both drive I2S, so hand the output
+// over for as long as the host is streaming.  Called from the sink's
+// writer task.
+static void on_usb_audio_state_changed(bool streaming) {
+#ifdef CONFIG_SENDSPIN_ENABLE
+  sendspin_set_output_available(!streaming);
+#endif
+  if (streaming) {
+    ESP_LOGI(TAG, "USB audio streaming — disabling AirPlay");
+    stop_airplay_services();
+    playback_control_set_source(PLAYBACK_SOURCE_USB);
+  } else {
+    ESP_LOGI(TAG, "USB audio idle — re-enabling AirPlay");
+    playback_control_set_source(PLAYBACK_SOURCE_NONE);
+#ifdef CONFIG_BT_A2DP_ENABLE
+    if (bt_a2dp_sink_is_connected()) {
+      // Bluetooth owns the output while connected; leave it alone.
+      playback_control_set_source(PLAYBACK_SOURCE_BLUETOOTH);
+      return;
+    }
+#endif
+    if (ethernet_is_connected() || wifi_is_connected()) {
+      start_airplay_services();
+    }
+  }
+}
+#endif
+
+#ifdef CONFIG_SENDSPIN_ENABLE
+// Sendspin drives the same I2S channel as AirPlay through its own scheduler, so
+// ownership swaps whole rather than mixing: the two run off different clocks --
+// Apple's PTP domain and the Sendspin server's -- and one DMA ring cannot
+// honour both.  AirPlay's services stay up throughout so a phone can always
+// take the speaker back; see on_airplay_audio_active().  Called from the
+// WebSocket handler when the server starts or ends a stream.
+static void on_sendspin_activity(bool active) {
+  if (active) {
+    ESP_LOGI(TAG, "Sendspin stream started");
+    playback_control_set_source(PLAYBACK_SOURCE_SENDSPIN);
+    return;
+  }
+
+  ESP_LOGI(TAG, "Sendspin stream ended");
+  playback_control_set_source(playback_events_active_source());
+  if (s_airplay_started) {
+    // The stream end stopped the playback task; AirPlay still wants it.
+    audio_output_start();
+  } else if (ethernet_is_connected() || wifi_is_connected()) {
+    start_airplay_services();
+  }
+}
+
+// AirPlay wins any contest for the output.  Telling Sendspin the output is
+// gone ends the stream through the protocol, so the server knows to stop
+// sending rather than being left to infer it from a dropped socket.
+static void on_airplay_audio_active(bool active) {
+  if (!active) {
+#ifdef CONFIG_BT_A2DP_ENABLE
+    if (bt_a2dp_sink_is_connected()) {
+      // Bluetooth took the output and stopping the RTSP server is what ended
+      // the AirPlay session, so this release is an echo of that takeover, not
+      // the speaker going free.
+      return;
+    }
+#endif
+#ifdef CONFIG_USB_AUDIO_SINK
+    if (usb_audio_sink_is_streaming()) {
+      return;
+    }
+#endif
+    ESP_LOGI(TAG, "AirPlay session ended — output released to Sendspin");
+    sendspin_set_output_available(true);
+    return;
+  }
+
+  ESP_LOGI(TAG, "AirPlay session — taking the output from Sendspin");
+  // Register AirPlay as a source before Sendspin drops its own, so the
+  // aggregate never falls to nothing in between: that would emit DISCONNECTED
+  // and power-cycle the amplifier on every takeover.
+  playback_events_emit(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_CONNECTED, NULL);
+  sendspin_set_output_available(false);
+  // sendspin_player_stream_end() stops the playback task on its way out.
+  audio_output_start();
+  playback_control_set_source(PLAYBACK_SOURCE_AIRPLAY);
+}
+#endif
+
+#ifdef CONFIG_BT_A2DP_ENABLE
+static void on_bt_state_changed(bool connected) {
+#ifdef CONFIG_SENDSPIN_ENABLE
+  sendspin_set_output_available(!connected);
+#endif
+  if (connected) {
+    ESP_LOGI(TAG, "BT connected — disabling AirPlay");
+    stop_airplay_services();
+    bt_coex_post(BT_COEX_EVT_BT_CONNECTED);
+    playback_control_set_source(PLAYBACK_SOURCE_BLUETOOTH);
+  } else {
+    ESP_LOGI(TAG, "BT disconnected — re-enabling AirPlay");
+    bt_coex_post(BT_COEX_EVT_BT_DISCONNECTED);
+    playback_control_set_source(PLAYBACK_SOURCE_NONE);
+    if (ethernet_is_connected() || wifi_is_connected()) {
+      start_airplay_services();
+    }
+  }
+}
+
+// Bluetooth hides itself while anything else owns the output, so this reacts to
+// the aggregate rather than to AirPlay alone: with Sendspin in the picture the
+// edge that matters is often raised by it, and filtering on the source would
+// leave the radio suspended and the device undiscoverable after it stopped.
+static void on_playback_event(playback_source_t source, playback_event_t event,
+                              const playback_event_data_t *data,
+                              void *user_data) {
+  (void)source;
+  (void)data;
+  (void)user_data;
+  if (bt_a2dp_sink_is_connected()) {
+    return;
+  }
+  switch (event) {
+  case PLAYBACK_EVENT_CONNECTED:
+    ESP_LOGI(TAG, "Network audio session started — disabling BT");
+    bt_a2dp_sink_set_discoverable(false);
+    bt_coex_post(BT_COEX_EVT_AIRPLAY_CONNECTED);
+    break;
+  case PLAYBACK_EVENT_PLAYING:
+    bt_coex_post(BT_COEX_EVT_AIRPLAY_PLAYING);
+    break;
+  case PLAYBACK_EVENT_PAUSED:
+    // Session still active — BT stays suspended and hidden so the phone
+    // reconnects to AirPlay rather than falling back to BT.
+    ESP_LOGI(TAG, "Network audio paused — keeping BT suspended and hidden");
+    bt_coex_post(BT_COEX_EVT_AIRPLAY_PAUSED);
+    break;
+  case PLAYBACK_EVENT_DISCONNECTED:
+    ESP_LOGI(TAG, "Network audio ended — BT resumes after idle delay");
+    bt_a2dp_sink_set_discoverable(true);
+    bt_coex_post(BT_COEX_EVT_AIRPLAY_DISCONNECTED);
+    break;
+  default:
+    break;
+  }
+}
+#endif
+
+void app_main(void) {
+  ESP_LOGW(TAG, "Boot: reset reason %d", (int)esp_reset_reason());
+
+  // Initialize NVS
+  esp_err_t ret = nvs_flash_init();
+  if (ret == ESP_ERR_NVS_NO_FREE_PAGES ||
+      ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    ESP_ERROR_CHECK(nvs_flash_erase());
+    ret = nvs_flash_init();
+  }
+  ESP_ERROR_CHECK(ret);
+  ESP_ERROR_CHECK(settings_init());
+#ifdef CONFIG_DAC_TAS57XX
+  // Load persisted sub level offset (pre-init safe; applied on first volume).
+  float sub_off;
+  if (settings_get_sub_offset(&sub_off) == ESP_OK) {
+    dac_tas57xx_set_sub_offset_db(sub_off);
+  }
+  float ch_trim[SETTINGS_CHANNELS];
+  if (settings_get_channel_trim(ch_trim) == ESP_OK) {
+    for (int ch = 0; ch < SETTINGS_CHANNELS; ch++) {
+      dac_tas57xx_set_channel_trim_db(ch, ch_trim[ch]);
+    }
+  }
+#elif defined(CONFIG_DAC_TAS58XX)
+  // Digital gain, 0 dB unless set by hand.
+  float full_volume_db;
+  if (settings_get_full_volume_db(&full_volume_db) == ESP_OK) {
+    dac_tas58xx_set_full_volume_db(full_volume_db);
+  }
+  // Unless set by hand, the analog gain matches the supply, as a USB-PD
+  // trigger agrees it or as a TAS5825M measures it.
+  float analog_db;
+  if (settings_get_analog_gain_db(&analog_db) == ESP_OK) {
+    dac_tas58xx_set_analog_gain_db(analog_db);
+  }
+  dac_tas58xx_set_analog_auto(settings_get_analog_auto());
+  // Amplifier wiring must be known before the DAC is initialised.
+  bool first_pbtl;
+  if (settings_get_first_pbtl(&first_pbtl) == ESP_OK) {
+    dac_tas58xx_set_first_pbtl(first_pbtl);
+  }
+  bool second_pbtl;
+  if (settings_get_second_pbtl(&second_pbtl) == ESP_OK) {
+    dac_tas58xx_set_second_pbtl(second_pbtl);
+  }
+  // Per-output level and mute (pre-init safe; folded into the input mixer).
+  float amp_gain[SETTINGS_AMP_OUTPUTS];
+  if (settings_get_amp_gain(amp_gain) == ESP_OK) {
+    for (int i = 0; i < SETTINGS_AMP_OUTPUTS; i++) {
+      dac_tas58xx_set_gain_db(i / SETTINGS_AMP_CHANNELS,
+                              i % SETTINGS_AMP_CHANNELS, amp_gain[i]);
+    }
+  }
+  uint8_t amp_mute[SETTINGS_AMP_OUTPUTS];
+  if (settings_get_amp_mute(amp_mute) == ESP_OK) {
+    for (int i = 0; i < SETTINGS_AMP_OUTPUTS; i++) {
+      dac_tas58xx_set_ch_mute(i / SETTINGS_AMP_CHANNELS,
+                              i % SETTINGS_AMP_CHANNELS, amp_mute[i] != 0);
+    }
+  }
+  // Input routing, likewise picked up when the chips are brought up.
+  uint8_t amp_mix[SETTINGS_AMPS];
+  if (settings_get_amp_mix(amp_mix) == ESP_OK) {
+    for (int amp = 0; amp < SETTINGS_AMPS; amp++) {
+      dac_tas58xx_set_mix(amp, (tas58xx_mix_t)amp_mix[amp]);
+    }
+  }
+#endif
+  spiffs_storage_init();
+#ifdef CONFIG_SOFTWARE_EQ
+  // Ahead of the web server, which serves the tuning, and of the first
+  // audio, which runs through it. Without it the audio passes through flat.
+  esp_err_t eq_err = audio_eq_init();
+  if (eq_err != ESP_OK) {
+    ESP_LOGE(TAG, "Software EQ init failed: %s", esp_err_to_name(eq_err));
+  }
+#elif defined(CONFIG_SOFTWARE_EQ_AB)
+  // Flat until the /bq page switches it in.
+  esp_err_t eq_err = eq_ab_init();
+  if (eq_err != ESP_OK) {
+    ESP_LOGE(TAG, "Software EQ A/B init failed: %s", esp_err_to_name(eq_err));
+  }
+#endif
+  log_stream_init();
+  ESP_ERROR_CHECK(playback_control_init());
+  led_init();
+  log_dram("spiffs+log");
+
+  // Initialize board-specific hardware (includes I2C/SPI bus for display and
+  // DAC)
+  ESP_LOGI(TAG, "Board: %s", iot_board_get_info());
+  esp_err_t err = iot_board_init();
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Board init failed: %s", esp_err_to_name(err));
+  }
+
+  // Pass the board-owned bus to the display so it reuses it rather than
+  // creating a duplicate bus on the same pins.
+#if defined(CONFIG_DISPLAY_BUS_SPI)
+  display_init(iot_board_get_handle(BOARD_SPI_DISP_ID));
+#else
+  display_init(iot_board_get_handle(BOARD_I2C_DISP_ID));
+#endif
+
+  // Initialize LVGL-dependent board resources (e.g., touch input) after
+  // display/LVGL port is ready.
+  iot_board_init_lvgl_resources();
+  log_dram("board+display");
+
+  // Try ethernet first
+  bool eth_available = false;
+  err = ethernet_init();
+  if (err == ESP_OK) {
+    // Wait for ethernet link + DHCP (up to 5s for link, then 10s more for DHCP)
+    ESP_LOGI(TAG, "Waiting for ethernet...");
+    for (int i = 0; i < 25 && !ethernet_is_link_up(); i++) {
+      vTaskDelay(pdMS_TO_TICKS(200));
+    }
+    if (ethernet_is_link_up() && !ethernet_is_connected()) {
+      ESP_LOGI(TAG, "Ethernet link up, waiting for DHCP...");
+      for (int i = 0; i < 50 && !ethernet_is_connected(); i++) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+      }
+    }
+    eth_available = ethernet_is_connected();
+    if (eth_available) {
+      ESP_LOGI(TAG, "Ethernet connected");
+    } else {
+      ESP_LOGI(TAG, "Ethernet not connected (cable?), will use WiFi");
+    }
+  } else if (err != ESP_ERR_NOT_SUPPORTED) {
+    ESP_LOGW(TAG, "Ethernet init failed: %s", esp_err_to_name(err));
+  }
+  log_dram("ethernet");
+
+  // Start WiFi only if ethernet is not available
+  if (!eth_available) {
+    wifi_init_apsta(NULL, NULL);
+
+    // Wait for initial WiFi connection if credentials exist
+    if (settings_has_wifi_credentials()) {
+      if (!wifi_wait_connected(30000)) {
+        ESP_LOGI(TAG, "Connect to 'ESP32-AirPlay-Setup' -> http://192.168.4.1");
+      }
+    } else {
+      ESP_LOGI(TAG, "Connect to 'ESP32-AirPlay-Setup' -> http://192.168.4.1");
+    }
+  } else {
+    ESP_LOGI(TAG, "Ethernet connected — skipping WiFi");
+  }
+  log_dram("eth+wifi");
+
+  // Start services that work on any interface
+#ifdef CONFIG_SENDSPIN_ENABLE
+  // Before the web server: it registers the /sendspin endpoint as it starts.
+  if (settings_sendspin_enabled()) {
+    esp_err_t sendspin_err = sendspin_init(on_sendspin_activity);
+    if (sendspin_err != ESP_OK) {
+      ESP_LOGE(TAG, "Sendspin init failed: %s", esp_err_to_name(sendspin_err));
+    } else {
+      audio_receiver_set_activity_callback(on_airplay_audio_active);
+    }
+    log_dram("sendspin");
+  } else {
+    ESP_LOGI(TAG, "Sendspin disabled in settings");
+  }
+#endif
+  web_server_start(80);
+  task_create_spiram(network_monitor_task, "net_mon", 4096, NULL, 5, NULL,
+                     NULL);
+  log_dram("web server");
+
+#ifdef CONFIG_USB_AUDIO_SINK
+  {
+    // Before AirPlay: its tasks and buffers need internal RAM, and on a board
+    // carrying a display and Ethernet as well, AirPlay starting first left
+    // too little for the TinyUSB task to be created.
+    //
+    // The host can stream with no network configured, in which case
+    // start_airplay_services() has never run and I2S is still unopened.
+    esp_err_t out_err = ensure_audio_output();
+    if (out_err != ESP_OK) {
+      ESP_LOGE(TAG, "Audio output init failed: %s", esp_err_to_name(out_err));
+    }
+    esp_err_t usb_err = usb_audio_sink_init(on_usb_audio_state_changed);
+    if (usb_err != ESP_OK) {
+      ESP_LOGE(TAG, "USB audio sink init failed: %s", esp_err_to_name(usb_err));
+    }
+    log_dram("usb audio");
+  }
+#endif
+
+  bool connected = eth_available || wifi_is_connected();
+  bool output_owned = false;
+#ifdef CONFIG_USB_AUDIO_SINK
+  // A host already streaming owns the output; the sink restarts AirPlay
+  // itself once it goes idle.
+  output_owned = usb_audio_sink_is_streaming();
+#endif
+  if (connected && !output_owned) {
+    start_airplay_services();
+  }
+
+#ifdef CONFIG_BT_A2DP_ENABLE
+  // Initialize Bluetooth A2DP Sink
+  {
+    char bt_name[65];
+    settings_get_device_name(bt_name, sizeof(bt_name));
+    esp_err_t bt_err = bt_a2dp_sink_init(bt_name, on_bt_state_changed);
+    if (bt_err != ESP_OK) {
+      ESP_LOGE(TAG, "BT A2DP init failed: %s", esp_err_to_name(bt_err));
+    } else {
+      if (bt_coex_start() != ESP_OK) {
+        ESP_LOGE(TAG, "BT coexistence task start failed");
+      }
+      playback_events_register(on_playback_event, NULL);
+    }
+  }
+  log_dram("bluetooth");
+#endif
+
+  // Boot baseline: free internal DRAM once WiFi (and BT, where enabled) are
+  // resident but before any stream is active.  Compare against the
+  // "Buffered start" log to see the headroom available for WiFi/TCP buffers.
+  log_dram("boot baseline");
+
+  buttons_init();
+
+  while (1) {
+    vTaskDelay(pdMS_TO_TICKS(10000));
+  }
 }
