@@ -4,8 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#eeeff4">
-    <title>AirPlay Configuration</title>
+    <title>AuraLink Configuration</title>
     <link rel="stylesheet" href="/style.css">
+    <style>
+        .now-playing-layout { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+        .now-playing-info { min-width: 0; flex: 1; }
+        .now-playing-art { display: block; width: 156px; height: 156px; flex: none; object-fit: cover; border-radius: 20px; box-shadow: 0 8px 22px rgba(70, 60, 140, .14); }
+        .wifi-scan-tools, .logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .wifi-networks { display: grid; gap: 8px; margin-top: 14px; }
+        .wifi-network { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+        .wifi-network:hover { border-color: var(--accent); background: #fff; }
+        .wifi-network:disabled { cursor: default; opacity: .7; }
+        .wifi-network-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+        .wifi-network-meta { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+        .wifi-scan-status, .logs-state { color: var(--muted); font-size: 13px; }
+        .logs-toolbar { justify-content: space-between; margin-bottom: 14px; }
+        .logs-state.connected { color: #24854b; }
+        .logs-state.disconnected { color: #b03b47; }
+        .console-output { height: min(52vh, 520px); min-height: 240px; overflow: auto; padding: 14px 16px; border-radius: 18px; background: #0d1117; color: #c9d1d9; font: 12px/1.6 'SF Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .console-output .console-E { color: #f85149; }
+        .console-output .console-W { color: #d29922; }
+        .console-output .console-I { color: #3fb950; }
+        .console-output .console-D, .console-output .console-V { color: #6e7681; }
+        .led-brightness-row { display: flex; align-items: center; gap: 14px; }
+        .led-brightness-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+        .led-brightness-value { min-width: 48px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+        .led-brightness-status { min-height: 1em; }
+        .led-brightness-status.error { color: #b03b47; }
+        .led-brightness-status.success { color: #24854b; }
+        @media (max-width: 520px) {
+            .now-playing-layout { gap: 14px; }
+            .now-playing-art { width: 104px; height: 104px; border-radius: 16px; }
+        }
+    </style>
 </head>
 <body>
 
@@ -16,6 +47,8 @@
     <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-device" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="14" r="3.2" fill="currentColor"/><circle cx="12" cy="7" r="1" fill="currentColor"/></symbol>
     <symbol id="i-bars" viewBox="0 0 24 24"><path d="M6 14v4M10 6v12M14 10v8M18 4v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7 9 3 3-3 3M12 15h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -32,14 +65,15 @@
     <aside class="side">
         <div class="brand">
             <div class="brand-mark"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14c2.5-8 5-8 7.500 0s5 8 7.500 0 4-6 6.500-3"/></svg></div>
-            <div class="brand-name">AirPlay</div>
+            <div class="brand-name">AuraLink</div>
         </div>
         <nav class="nav" id="nav">
             <button type="button" class="nav-item active" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg>Overview</button>
             <button type="button" class="nav-item" data-view="wifi"><svg class="ico"><use href="#i-wifi"/></svg>Wi-Fi</button>
             <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio output</button>
             <button type="button" class="nav-item" data-view="device"><svg class="ico"><use href="#i-device"/></svg>Device</button>
-            <button type="button" class="nav-item" data-view="display"><svg class="ico"><use href="#i-bars"/></svg>Display</button>
+            <button type="button" class="nav-item" data-view="display"><svg class="ico"><use href="#i-display"/></svg>Display</button>
+            <button type="button" class="nav-item" data-view="logs"><svg class="ico"><use href="#i-terminal"/></svg>Console logs</button>
         </nav>
     </aside>
 
@@ -47,34 +81,27 @@
         <div class="top">
             <h1 id="view-title">Overview</h1>
             <div class="meta">
-                <div><span>Device</span><b id="device-hostname">ESP32 AirPlay</b></div>
+                <div><span>Device</span><b id="device-hostname">AuraLink</b></div>
                 <div><span>Protocol</span><b>AirPlay 2</b></div>
             </div>
         </div>
 
         <!-- Overview -->
         <section class="view active" id="view-overview">
-            <div class="chain">
-                <span class="pill"><i></i>Wi-Fi</span><span class="dots"></span>
-                <span class="pill"><i></i>AirPlay 2</span><span class="dots"></span>
-                <span class="pill"><i></i>PCM5102</span>
-            </div>
-            <div class="stats">
-                <button type="button" class="stat" data-go="wifi"><div class="bubble"><svg class="ico"><use href="#i-wifi"/></svg></div><div><span>Wi-Fi network</span><b id="s-ssid">-</b></div></button>
-                <button type="button" class="stat" data-go="device"><div class="bubble"><svg class="ico"><use href="#i-device"/></svg></div><div><span>Device name</span><b id="s-name">-</b></div></button>
-                <button type="button" class="stat" data-go="audio"><div class="bubble"><svg class="ico"><use href="#i-audio"/></svg></div><div><span>I2S pins (BCK / LCK / DIN)</span><b id="s-pins">-</b></div></button>
-                <button type="button" class="stat" data-go="display"><div class="bubble"><svg class="ico"><use href="#i-bars"/></svg></div><div><span>OLED display</span><b id="s-display">-</b></div></button>
-            </div>
-            <div class="card">
-                <h2>Now playing</h2>
-                <p id="np-title" style="margin:8px 0 4px;font-size:19px;font-weight:650">Nothing playing</p>
-                <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
+            <div class="card now-playing-card">
+                <div class="now-playing-layout">
+                    <div class="now-playing-info">
+                        <h2>Now playing</h2>
+                        <p id="np-title" style="margin:8px 0 4px;font-size:19px;font-weight:650">Nothing playing</p>
+                        <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
+                    </div>
+                    <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
+                </div>
             </div>
             <div class="card restart-card">
                 <div><h2>Restart device</h2><p class="hint" style="margin:0">Needed after changing Wi-Fi or the AirPlay device name.</p></div>
                 <button type="button" class="btn ghost" onclick="restartDevice()"><svg class="ico"><use href="#i-restart"/></svg>Restart</button>
             </div>
-            <p class="small">Playback information refreshes automatically.</p>
         </section>
 
         <!-- Wi-Fi -->
@@ -82,6 +109,11 @@
             <div class="card">
                 <h2>Wi-Fi network</h2>
                 <p class="hint">2.4 GHz only. The board cannot use 5 GHz networks.</p>
+                <div class="wifi-scan-tools">
+                    <button type="button" class="btn ghost" id="wifi-scan-button" onclick="scanWifi()">Scan networks</button>
+                    <span id="wifi-scan-status" class="wifi-scan-status" aria-live="polite"></span>
+                </div>
+                <div id="wifi-networks" class="wifi-networks" aria-label="Available Wi-Fi networks"></div>
                 <form onsubmit="saveSection(event, 'wifi')">
                     <div class="field">
                         <label>Network name (SSID)</label>
@@ -93,6 +125,23 @@
                     </div>
                     <button type="submit" class="btn">Save Wi-Fi</button>
                 </form>
+            </div>
+        </section>
+
+        <!-- System logs -->
+        <section class="view" id="view-logs">
+            <div class="card">
+                <div class="logs-toolbar">
+                    <div>
+                        <h2>Console logs</h2>
+                        <p class="hint" style="margin:4px 0 0">Live device messages. The stream connects while this page is open.</p>
+                    </div>
+                    <div class="wifi-scan-tools">
+                        <span id="logs-state" class="logs-state disconnected" aria-live="polite">Disconnected</span>
+                        <button type="button" class="btn ghost" onclick="clearLogs()">Clear</button>
+                    </div>
+                </div>
+                <div id="console-output" class="console-output" role="log" aria-live="off"></div>
             </div>
         </section>
 
@@ -127,12 +176,23 @@
                 <form onsubmit="saveSection(event, 'device')">
                     <div class="field">
                         <label>Name</label>
-                        <input type="text" name="device_name" placeholder="ESP32 AirPlay"
-                               maxlength="31" pattern="[A-Za-z0-9\-]+" title="Alphanumeric characters and hyphens only">
-                        <p class="small">Letters, numbers and hyphens only, 31 characters max.</p>
+                        <input type="text" name="device_name" placeholder="AuraLink">
+                        <p class="small">Spaces and punctuation are allowed.</p>
                     </div>
                     <button type="submit" class="btn">Save device</button>
                 </form>
+            </div>
+            <div class="card">
+                <h2>Status LED brightness</h2>
+                <p class="hint">Adjust the brightness of the device status LED.</p>
+                <div class="field">
+                    <label for="led-brightness">Brightness <span id="led-brightness-value" class="led-brightness-value">--%</span></label>
+                    <div class="led-brightness-row">
+                        <input type="range" id="led-brightness" min="0" max="255" step="1" disabled aria-describedby="led-brightness-help led-brightness-status">
+                    </div>
+                    <p class="small" id="led-brightness-help">Changes are applied and saved when you release the slider. Set to 0% to turn the status LED off.</p>
+                    <p class="small led-brightness-status" id="led-brightness-status" aria-live="polite"></p>
+                </div>
             </div>
         </section>
 
@@ -152,8 +212,15 @@
 </div>
 
 <script>
-    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio output', device: 'Device', display: 'OLED display' };
+    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio output', device: 'Device', display: 'OLED display', logs: 'Console logs' };
     var deviceInfo = {};
+    var artworkVersion = null;
+    var logSocket = null;
+    var logReconnectTimer = null;
+    var logPartial = '';
+    var logLineCount = 0;
+    var logFollow = true;
+    var ledBrightness = null;
 
     function field(name) {
         var el = document.querySelector('[name="' + name + '"]');
@@ -161,20 +228,216 @@
     }
 
     function summary() {
-        document.getElementById('s-ssid').textContent =
-            deviceInfo.wifi_ssid || field('ssid').value.trim() || 'Not connected';
-        document.getElementById('s-name').textContent =
-            field('device_name').value.trim() || deviceInfo.device_name || 'ESP32 AirPlay';
-        document.getElementById('s-pins').textContent = '11 / 13 / 12';
-        document.getElementById('s-display').textContent = 'SSD1306 · 128×64';
         document.getElementById('device-hostname').textContent =
-            deviceInfo.device_name || 'ESP32 AirPlay';
+            deviceInfo.device_name || 'AuraLink';
     }
 
     async function getJSON(url) {
         var response = await fetch(url, { cache: 'no-store' });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.json();
+    }
+
+    async function scanWifi() {
+        var button = document.getElementById('wifi-scan-button');
+        var status = document.getElementById('wifi-scan-status');
+        var results = document.getElementById('wifi-networks');
+        button.disabled = true;
+        status.textContent = 'Scanning…';
+        results.textContent = '';
+        try {
+            var data = await getJSON('/api/wifi/scan');
+            if (!data.success) throw new Error(data.error || 'Scan failed.');
+            var networks = Array.isArray(data.networks) ? data.networks : [];
+            networks.sort(function (a, b) { return b.rssi - a.rssi; });
+            if (!networks.length) {
+                status.textContent = 'No networks found.';
+                return;
+            }
+            status.textContent = networks.length + ' network' +
+                (networks.length === 1 ? '' : 's') + ' found.';
+            networks.forEach(function (network) {
+                var row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'wifi-network';
+                row.disabled = !network.ssid;
+                var name = document.createElement('span');
+                name.className = 'wifi-network-name';
+                name.textContent = network.ssid || 'Hidden network';
+                var meta = document.createElement('span');
+                meta.className = 'wifi-network-meta';
+                meta.textContent = network.rssi + ' dBm · Ch ' + network.channel;
+                row.appendChild(name);
+                row.appendChild(meta);
+                row.addEventListener('click', function () {
+                    field('ssid').value = network.ssid;
+                    field('password').focus();
+                });
+                results.appendChild(row);
+            });
+        } catch (err) {
+            status.textContent = 'Scan failed: ' + err.message;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function setLogsState(text, connected) {
+        var state = document.getElementById('logs-state');
+        state.textContent = text;
+        state.className = 'logs-state ' + (connected ? 'connected' : 'disconnected');
+    }
+
+    function setLedBrightnessStatus(text, type) {
+        var status = document.getElementById('led-brightness-status');
+        status.textContent = text;
+        status.className = 'small led-brightness-status' + (type ? ' ' + type : '');
+    }
+
+    function renderLedBrightness() {
+        var brightness = Number(document.getElementById('led-brightness').value);
+        document.getElementById('led-brightness-value').textContent =
+            Math.round(brightness * 100 / 255) + '%';
+    }
+
+    async function loadLedBrightness() {
+        var slider = document.getElementById('led-brightness');
+        slider.disabled = true;
+        setLedBrightnessStatus('Loading brightness…');
+        try {
+            var data = await getJSON('/api/led/brightness');
+            var value = Number(data.brightness);
+            if (!data.success || !Number.isInteger(value) || value < 0 || value > 255) {
+                throw new Error(data.error || 'Invalid brightness value.');
+            }
+            ledBrightness = value;
+            slider.value = String(value);
+            renderLedBrightness();
+            slider.disabled = false;
+            setLedBrightnessStatus('');
+        } catch (err) {
+            setLedBrightnessStatus('Could not load LED brightness: ' + err.message, 'error');
+        }
+    }
+
+    async function saveLedBrightness() {
+        if (ledBrightness === null) return;
+        var slider = document.getElementById('led-brightness');
+        var value = Number(slider.value);
+        slider.disabled = true;
+        setLedBrightnessStatus('Saving…');
+        try {
+            var response = await fetch('/api/led/brightness', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ brightness: value })
+            });
+            var data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Save failed.');
+            }
+            ledBrightness = value;
+            setLedBrightnessStatus('Saved.', 'success');
+        } catch (err) {
+            slider.value = String(ledBrightness);
+            renderLedBrightness();
+            setLedBrightnessStatus('Could not save LED brightness: ' + err.message, 'error');
+        } finally {
+            slider.disabled = false;
+        }
+    }
+
+    function appendLogs(chunk) {
+        var output = document.getElementById('console-output');
+        var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
+        var text = (logPartial + chunk).replace(/\x1b\[[0-9;]*m/g, '');
+        var lines = text.split('\n');
+        logPartial = lines.pop();
+        lines.forEach(function (line) {
+            if (!line) return;
+            var entry = document.createElement('div');
+            var level = /^([EWIDV]) \(\d+\) /.exec(line);
+            if (level) entry.className = 'console-' + level[1];
+            entry.textContent = line;
+            output.appendChild(entry);
+            logLineCount++;
+        });
+        while (logLineCount > 1500 && output.firstChild) {
+            output.removeChild(output.firstChild);
+            logLineCount--;
+        }
+        if (logFollow && atBottom) output.scrollTop = output.scrollHeight;
+    }
+
+    function connectLogs() {
+        if (logSocket || document.hidden) return;
+        logPartial = '';
+        setLogsState('Connecting…', false);
+        var scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var socket = new WebSocket(scheme + '//' + location.host + '/ws/logs');
+        logSocket = socket;
+        socket.onopen = function () {
+            setLogsState('Connected', true);
+        };
+        socket.onmessage = function (event) {
+            appendLogs(event.data);
+        };
+        socket.onerror = function () {
+            setLogsState('Connection error', false);
+        };
+        socket.onclose = function () {
+            if (logSocket !== socket) return;
+            logSocket = null;
+            setLogsState('Reconnecting…', false);
+            if (document.getElementById('view-logs').classList.contains('active')) {
+                logReconnectTimer = window.setTimeout(connectLogs, 2000);
+            }
+        };
+    }
+
+    function disconnectLogs() {
+        window.clearTimeout(logReconnectTimer);
+        logReconnectTimer = null;
+        if (logSocket) {
+            var socket = logSocket;
+            logSocket = null;
+            socket.onclose = null;
+            socket.close();
+        }
+        setLogsState('Disconnected', false);
+    }
+
+    function clearLogs() {
+        document.getElementById('console-output').textContent = '';
+        logPartial = '';
+        logLineCount = 0;
+    }
+
+    document.getElementById('console-output').addEventListener('scroll', function (event) {
+        var output = event.currentTarget;
+        var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
+        logFollow = atBottom;
+    });
+
+    function refreshArtwork(playback) {
+        var image = document.getElementById('np-artwork');
+        if (!playback.has_artwork) {
+            image.classList.add('hidden');
+            image.removeAttribute('src');
+            artworkVersion = null;
+            return;
+        }
+        var version = Number(playback.artwork_version) || 0;
+        if (version === artworkVersion) return;
+        artworkVersion = version;
+        image.classList.add('hidden');
+        image.onload = function () { image.classList.remove('hidden'); };
+        image.onerror = function () {
+            image.classList.add('hidden');
+            artworkVersion = null;
+        };
+        image.src = '/api/album-art?v=' + encodeURIComponent(version);
+        image.alt = (playback.title || 'Current track') + ' album artwork';
     }
 
     async function refreshStatus() {
@@ -194,11 +457,14 @@
                 playback.artist || (playback.state === 'idle'
                     ? 'Track and artist appear here during playback.'
                     : 'Artist information unavailable.');
+            refreshArtwork(playback);
             summary();
         } catch (err) {
             document.getElementById('np-title').textContent = 'Status unavailable';
             document.getElementById('np-artist').textContent =
                 'Could not reach the receiver. Check its network connection.';
+            document.getElementById('np-artwork').classList.add('hidden');
+            artworkVersion = null;
             console.warn('Could not refresh receiver status:', err);
         }
     }
@@ -210,6 +476,9 @@
         var items = document.querySelectorAll('.nav-item');
         for (var j = 0; j < items.length; j++) items[j].classList.toggle('active', items[j].getAttribute('data-view') === view);
         document.getElementById('view-title').textContent = TITLES[view];
+        if (view === 'logs') connectLogs();
+        else disconnectLogs();
+        if (view === 'device') loadLedBrightness();
         try { history.replaceState(null, '', '#' + view); } catch (_) {}
         window.scrollTo(0, 0);
     }
@@ -229,7 +498,7 @@
         var body;
         if (endpoint === 'device') {
             url = '/api/device/name';
-            body = { name: field('device_name').value.trim() };
+            body = { name: field('device_name').value };
         } else {
             url = '/api/wifi/config';
             body = {
@@ -286,6 +555,17 @@
     window.setInterval(function () {
         if (!document.hidden) refreshStatus();
     }, 5000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.getElementById('view-logs').classList.contains('active')) {
+            if (document.hidden) disconnectLogs();
+            else connectLogs();
+        }
+    });
+    document.getElementById('led-brightness').addEventListener('input', function () {
+        renderLedBrightness();
+        setLedBrightnessStatus('Release to save.');
+    });
+    document.getElementById('led-brightness').addEventListener('change', saveLedBrightness);
     show(location.hash.slice(1) || (location.pathname === '/network' ? 'wifi' : 'overview'));
 </script>
 

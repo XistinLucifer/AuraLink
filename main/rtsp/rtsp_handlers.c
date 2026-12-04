@@ -37,6 +37,7 @@
 #include "tlv8.h"
 
 #include "playback_events.h"
+#include "album_art.h"
 #include "dacp_client.h"
 
 static const char *TAG = "rtsp_handlers";
@@ -1652,11 +1653,17 @@ static void handle_set_parameter(int socket, rtsp_conn_t *conn,
   } else if (strstr(req->content_type, "image/jpeg") ||
              strstr(req->content_type, "image/png")) {
 #ifdef CONFIG_ENABLE_AIRPLAY_ARTWORK
-    // Artwork - log and flag in metadata
-    ESP_LOGI(TAG, "Received artwork: %s (%zu bytes)", req->content_type,
-             body_len);
-    event_data.metadata.has_artwork = true;
-    has_metadata = true;
+    const char *mime_type =
+        strstr(req->content_type, "image/png") ? "image/png" : "image/jpeg";
+    esp_err_t err = album_art_store(body, body_len, mime_type);
+    if (err == ESP_OK) {
+      ESP_LOGI(TAG, "Stored artwork: %s (%zu bytes)", mime_type, body_len);
+      event_data.metadata.has_artwork = true;
+      has_metadata = true;
+    } else {
+      ESP_LOGW(TAG, "Could not store artwork (%zu bytes): %s", body_len,
+               esp_err_to_name(err));
+    }
 #else
     // Artwork reception disabled — ignore it.  The md txt record already asks
     // senders not to transmit cover art, but some send it regardless.

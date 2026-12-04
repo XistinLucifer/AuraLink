@@ -26,7 +26,7 @@ These panels are widely available for $1–2. Search for "0.96 inch OLED I2C SSD
 | GND | GND | Ground |
 
 The default I2C address is `0x3C`. If your panel uses `0x3D`, change it under
-**AirPlay Receiver → Display Configuration**.
+**AuraLink Configuration → Display Configuration**.
 
 ## Enabling the display
 
@@ -36,7 +36,7 @@ The display is **disabled by default**.
 
     ```bash
     idf.py menuconfig
-    # AirPlay Receiver → Display Configuration
+    # AuraLink Configuration → Display Configuration
     #   Enable "Enable OLED display"
     #   Select your driver (SSD1306, SH1106 or SSD1309)
     #   Select bus type (I2C or SPI) and set GPIO pins if needed

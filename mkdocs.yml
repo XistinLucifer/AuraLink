@@ -1,9 +1,9 @@
 # Built with Zensical (https://zensical.org/), the successor to Material for
 # MkDocs by the same team. Zensical reads this mkdocs.yml format natively, so
 # reverting to mkdocs + mkdocs-material needs no changes to this file.
-site_name: ESP32 AirPlay 2 Receiver
+site_name: AuraLink
 site_description: >-
-  Turn a cheap ESP32 board into a wireless AirPlay 2 speaker.
+  AuraLink turns supported ESP32 boards into wireless AirPlay 2 speakers.
   ALAC and AAC decoding, Bluetooth A2DP, Ethernet, displays and OTA updates.
 site_url: https://rbouteiller.github.io/airplay-esp32/
 repo_url: https://github.com/rbouteiller/airplay-esp32

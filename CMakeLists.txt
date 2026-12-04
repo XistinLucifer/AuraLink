@@ -1,4 +1,4 @@
-# AirPlay 2 Receiver for ESP32
+# AuraLink - AirPlay 2 receiver for ESP32
 cmake_minimum_required(VERSION 3.22.1)
 
 # Read firmware version from version.txt, then tag it with the commit it was
@@ -63,7 +63,7 @@ if(NOT SDKCONFIG_DEFAULTS AND NOT DEFINED ENV{SDKCONFIG_DEFAULTS})
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(airplay2-receiver VERSION ${PROJECT_VER})
+project(AuraLink VERSION ${PROJECT_VER})
 
 include(cmake/fix_usb_device_uac_platformio.cmake)
 

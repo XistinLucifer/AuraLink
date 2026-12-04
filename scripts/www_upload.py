@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upload the web interface files to a running AirPlay receiver."""
+"""Upload the web interface files to a running AuraLink receiver."""
 
 import argparse
 import gzip

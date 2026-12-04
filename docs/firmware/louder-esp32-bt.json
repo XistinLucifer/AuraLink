@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Louder-ESP32)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Louder-ESP32)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

@@ -103,7 +103,7 @@ All button GPIOs default to `-1`, meaning disabled.
 
 ```bash
 idf.py menuconfig
-# AirPlay Receiver → Button Configuration
+# AuraLink Configuration → Button Configuration
 # Set each GPIO pin, or leave at -1 to disable
 ```
 

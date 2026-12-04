@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Seeed XIAO ESP32-C5)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Seeed XIAO ESP32-C5)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

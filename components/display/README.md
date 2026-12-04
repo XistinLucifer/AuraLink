@@ -44,7 +44,7 @@ Shows track title, artist, album, progress bar and playback time. Auto-scrolls l
 
 ```bash
 idf.py menuconfig
-# AirPlay Receiver → Display Configuration → Enable display
+# AuraLink Configuration → Display Configuration → Enable display
 # Select driver: SSD1306 / SH1106 / SSD1309
 # Select bus: I2C or SPI
 ```
@@ -70,7 +70,7 @@ Full-colour display showing track metadata on a bitmap background with a progres
 
 ```bash
 idf.py menuconfig
-# AirPlay Receiver → Display Configuration → Enable display
+# AuraLink Configuration → Display Configuration → Enable display
 # Select driver: ST7789 TFT (320×170 landscape)
 ```
 

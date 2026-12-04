@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (HiFi-ESP32-Plus)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (HiFi-ESP32-Plus)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

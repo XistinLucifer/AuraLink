@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Amped-Esparagus)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Amped-Esparagus)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

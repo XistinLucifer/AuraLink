@@ -2,9 +2,9 @@
 
 ## Licensing of contributions
 
-airplay-esp32 is GPL-3.0-or-later. Contributions are accepted on the same terms — inbound
-equals outbound — so by opening a pull request you license your changes under
-GPL-3.0-or-later and agree that they may be distributed with the Espressif binary
+AuraLink is distributed under GPL-3.0-or-later. Contributions are accepted on the same
+terms — inbound equals outbound — so by opening a pull request you license your changes
+under GPL-3.0-or-later and agree that they may be distributed with the Espressif binary
 component exception in [LICENSE-EXCEPTION](LICENSE-EXCEPTION). You keep the copyright on
 what you write.
 

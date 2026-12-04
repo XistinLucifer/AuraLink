@@ -1,8 +1,10 @@
-# ESP32-S3 AirPlay 2 speaker
+# AuraLink — ESP32-S3 AirPlay 2 speaker
 
 AirPlay 2 audio receiver for an ESP32-S3 N16R8 development board, PCM5102 I2S
 DAC, and 0.96-inch SSD1306 OLED. The OLED shows the current track title and
 artist. Firmware is built by GitHub Actions; no local ESP-IDF setup is needed.
+When the AirPlay sender provides cover art, the web UI displays it beside the
+now-playing details.
 
 The receiver firmware is based on the open-source
 [rbouteiller/airplay-esp32](https://github.com/rbouteiller/airplay-esp32)
@@ -33,10 +35,10 @@ wiring; do not connect the DAC's analog outputs to the ESP32.
 ## Build firmware with GitHub Actions
 
 1. Push this repository to GitHub.
-2. Open **Actions** and run **Build ESP32-S3 AirPlay 2 firmware** (pushes also
+2. Open **Actions** and run **Build AuraLink ESP32-S3 firmware** (pushes also
    trigger it automatically).
-3. Download the `AirPlay-ESP32S3-N16R8` artifact from the completed workflow.
-   `AirPlay-ESP32S3-N16R8-factory.bin` is the merged image for flashing at
+3. Download the `AuraLink-ESP32S3-N16R8` artifact from the completed workflow.
+   `AuraLink-ESP32S3-N16R8-factory.bin` is the merged image for flashing at
    address `0x0`.
 
 The workflow checks out the OLED graphics submodule and builds with ESP-IDF

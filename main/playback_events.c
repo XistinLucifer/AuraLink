@@ -3,6 +3,7 @@
 
 #include "playback_events.h"
 
+#include "album_art.h"
 #include "freertos/FreeRTOS.h"
 
 #include <inttypes.h>
@@ -199,7 +200,7 @@ static void keep_metadata(playback_source_t source,
     s_meta.duration_secs = m->duration_secs;
   }
   s_meta.position_secs = m->position_secs;
-  s_meta.has_artwork = m->has_artwork;
+  s_meta.has_artwork = s_meta.has_artwork || m->has_artwork;
 }
 
 void playback_events_emit(playback_source_t source, playback_event_t event,
@@ -213,10 +214,23 @@ void playback_events_emit(playback_source_t source, playback_event_t event,
     // this the two streams alternate now-playing lines every few seconds.
     taskENTER_CRITICAL(&s_mux);
     const bool mine = (s_active == source || s_active == PLAYBACK_SOURCE_NONE);
+    bool clear_artwork = false;
     if (mine && data) {
+      const bool track_changed =
+          source != s_meta_source ||
+          (data->metadata.title[0] &&
+           strncmp(data->metadata.title, s_meta.title, METADATA_STRING_MAX) !=
+               0);
+      clear_artwork =
+          track_changed && !data->metadata.has_artwork &&
+          (source == PLAYBACK_SOURCE_AIRPLAY ||
+           s_meta_source == PLAYBACK_SOURCE_AIRPLAY);
       keep_metadata(source, &data->metadata);
     }
     taskEXIT_CRITICAL(&s_mux);
+    if (clear_artwork) {
+      album_art_clear();
+    }
     if (mine) {
       notify(source, PLAYBACK_EVENT_METADATA, data);
     }
@@ -257,6 +271,11 @@ void playback_events_emit(playback_source_t source, playback_event_t event,
   }
   n = transition(source, next, out);
   taskEXIT_CRITICAL(&s_mux);
+
+  if (source == PLAYBACK_SOURCE_AIRPLAY &&
+      event == PLAYBACK_EVENT_DISCONNECTED) {
+    album_art_clear();
+  }
 
   for (size_t i = 0; i < n; i++) {
     notify(source, out[i], NULL);

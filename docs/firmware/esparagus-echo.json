@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Esparagus Echo)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Esparagus Echo)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

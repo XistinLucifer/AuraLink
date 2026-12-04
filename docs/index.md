@@ -1,14 +1,14 @@
 ---
-title: ESP32 AirPlay 2 Receiver
+title: AuraLink
 hide:
   - navigation
 ---
 
-# ESP32 AirPlay 2 Receiver
+# AuraLink
 
 **Stream music from your Apple devices — or from any phone over Bluetooth — to any speaker, for about $10.**
 
-This firmware turns a cheap ESP32 board into a wireless AirPlay 2 speaker. Plug it into
+AuraLink turns a cheap ESP32 board into a wireless AirPlay 2 speaker. Plug it into
 an amplifier or powered speakers and it shows up on your iPhone, iPad or Mac just like a
 HomePod or an AirPlay TV.
 
@@ -127,7 +127,7 @@ a Bluetooth speaker can play to them when AirPlay is idle.
 
 Copyright © 2026 Rémi Bouteiller and the airplay-esp32 contributors.
 
-airplay-esp32 is free software, licensed under
+AuraLink is based on airplay-esp32 and is distributed under
 **[GPL-3.0-or-later](https://github.com/rbouteiller/airplay-esp32/blob/main/LICENSE)**. You
 may use, modify and redistribute it, including commercially, provided you release your
 source under the GPL as well.

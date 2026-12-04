@@ -1,6 +1,6 @@
 # AirPlay tuning
 
-Advanced timing and metadata options live under **AirPlay Receiver → AirPlay Protocol** in
+Advanced timing and metadata options live under **AuraLink Configuration → AirPlay Protocol** in
 `menuconfig`. The defaults suit most setups — change these only if you hear drop-outs or
 want to control what metadata is received.
 
@@ -18,7 +18,7 @@ To enable it, for instance when you have a [TFT display](tft-display.md):
 
 ```bash
 idf.py menuconfig
-# AirPlay Receiver → AirPlay Protocol
+# AuraLink Configuration → AirPlay Protocol
 # Enable "Enable cover-art / artwork reception"
 ```
 
@@ -27,6 +27,11 @@ Or in your sdkconfig defaults:
 ```ini
 CONFIG_ENABLE_AIRPLAY_ARTWORK=y
 ```
+
+The ESP32-S3 N16R8 profile in this project enables artwork reception for the
+overview page. When the sender provides a JPEG or PNG cover image (up to
+256 KiB), it appears beside the now-playing details. Other profiles remain
+disabled by default.
 
 ## Early and late timing thresholds
 

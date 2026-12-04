@@ -1,4 +1,4 @@
-menu "Airplay ESP Configuration"
+menu "AuraLink Configuration"
     # Board configuration is now in components/boards/Kconfig.projbuild
 
     menu "LED Configuration"
@@ -115,7 +115,7 @@ menu "Airplay ESP Configuration"
     menu "WiFi Configuration"
     config DEFAULT_AP_SSID
         string "Access Point SSID"
-        default "ESP32-AirPlay-Setup"
+        default "AuraLink Setup"
         help
             SSID (network name) the ESP32 will broadcast.
 
@@ -580,8 +580,8 @@ menu "Airplay ESP Configuration"
             bool "Enable cover-art / artwork reception"
             default n
             help
-                Receive cover-art images. Enable it only if you have a display
-                cabable of and want album art.
+                Receive cover-art images for display in the web interface.
+                Artwork can delay realtime AirPlay 1 audio while it is received.
     endmenu
 
     menu "Button Configuration"

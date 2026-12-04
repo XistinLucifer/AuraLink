@@ -4,7 +4,7 @@ On its first start the device has no WiFi credentials, so it brings up its own n
 a captive portal for you to configure it.
 
 1. **Power the board** over USB-C.
-2. On a phone or laptop, join the WiFi network **`ESP32-AirPlay-Setup`**.
+2. On a phone or laptop, join the WiFi network **`AuraLink Setup`**.
 3. A captive portal opens automatically. If it does not, browse to **`192.168.4.1`**.
 4. Give the speaker a name, for example "Kitchen Speaker".
 5. Select your home WiFi network and enter its password.
@@ -16,7 +16,7 @@ That's it. Settings are stored in NVS and survive reboots and firmware updates.
 !!! tip "If the WiFi connection fails"
 
     After several failed attempts the device returns to setup mode automatically, so you
-    can rejoin `ESP32-AirPlay-Setup` and correct the credentials.
+    can rejoin `AuraLink Setup` and correct the credentials.
 
 ## The web interface
 

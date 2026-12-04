@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (SqueezeAMP 4MB)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (SqueezeAMP 4MB)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

@@ -57,7 +57,7 @@ pio run -e <env> -t uploadfs
 With ESP-IDF, `idf.py flash` writes firmware and SPIFFS together, so this does not happen.
 See [SPIFFS filesystem](reference/spiffs.md#flashing-the-image).
 
-### No `ESP32-AirPlay-Setup` network appears
+### No `AuraLink Setup` network appears
 
 Work through these in order:
 

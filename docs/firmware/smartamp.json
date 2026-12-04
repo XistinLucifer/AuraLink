@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (SmartAmp)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (SmartAmp)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

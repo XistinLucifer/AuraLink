@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Louder-ESP32-S3-Pro)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Louder-ESP32-S3-Pro)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [

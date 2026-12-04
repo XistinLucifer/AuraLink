@@ -15,7 +15,7 @@ same code, plus a level and a mute per output.
 ## Enabling it
 
 Layer `config/sdkconfig.defaults.software-eq` onto a board's defaults, or turn on
-**Software parametric EQ** under **Airplay ESP Configuration** in `menuconfig`. For a
+**Software parametric EQ** under **AuraLink Configuration** in `menuconfig`. For a
 [custom board](../boards/custom.md), `CONFIG_SOFTWARE_EQ=y` in its `sdkconfig.user` file
 does the same. The page itself ships in every filesystem image.
 

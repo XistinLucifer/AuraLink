@@ -50,7 +50,7 @@ The display is **disabled by default**, except on the boards above.
 
     ```bash
     idf.py menuconfig
-    # AirPlay Receiver → Display Configuration → Enable display
+    # AuraLink Configuration → Display Configuration → Enable display
     # Select driver: ST7789 TFT (320×170 landscape)
     ```
 

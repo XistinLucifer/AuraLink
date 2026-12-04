@@ -21,6 +21,7 @@
 
 #include "playback_control.h"
 #include "settings.h"
+#include "album_art.h"
 #include "led.h"
 #include "wifi.h"
 #include "ethernet.h"
@@ -402,7 +403,7 @@ static esp_err_t wifi_scan_handler(httpd_req_t *req) {
   cJSON *json = cJSON_CreateObject();
   esp_err_t err = wifi_scan(&ap_list, &ap_count);
 
-  if (err == ESP_OK && ap_list) {
+  if (err == ESP_OK) {
     cJSON *networks = cJSON_CreateArray();
     for (uint16_t i = 0; i < ap_count; i++) {
       cJSON *net = cJSON_CreateObject();
@@ -582,6 +583,32 @@ static esp_err_t metadata_post_handler(httpd_req_t *req) {
   httpd_resp_send(req, "{\"success\":true}", HTTPD_RESP_USE_STRLEN);
   return ESP_OK;
 }
+
+#ifdef CONFIG_ENABLE_AIRPLAY_ARTWORK
+static esp_err_t album_art_handler(httpd_req_t *req) {
+  uint8_t *image = NULL;
+  size_t image_len = 0;
+  const char *mime_type = NULL;
+  esp_err_t err =
+      album_art_copy(&image, &image_len, &mime_type, NULL);
+  if (err == ESP_ERR_NOT_FOUND) {
+    httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No album artwork");
+    return ESP_FAIL;
+  }
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Failed to get album artwork: %s", esp_err_to_name(err));
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+
+  httpd_resp_set_type(req, mime_type);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+  err = httpd_resp_send(req, (const char *)image, (ssize_t)image_len);
+  album_art_free(image);
+  return err;
+}
+#endif
 
 static esp_err_t led_brightness_get_handler(httpd_req_t *req) {
   cJSON *json = cJSON_CreateObject();
@@ -1559,6 +1586,13 @@ static esp_err_t status_handler(httpd_req_t *req) {
     cJSON_AddStringToObject(json, "artist", meta.artist);
     cJSON_AddStringToObject(json, "album", meta.album);
   }
+#ifdef CONFIG_ENABLE_AIRPLAY_ARTWORK
+  bool artwork_available;
+  uint32_t artwork_version;
+  album_art_get_info(&artwork_available, &artwork_version);
+  cJSON_AddBoolToObject(json, "has_artwork", artwork_available);
+  cJSON_AddNumberToObject(json, "artwork_version", artwork_version);
+#endif
 
   float db = -15.0f;
   settings_get_volume(&db);
@@ -3288,6 +3322,9 @@ esp_err_t web_server_start(uint16_t port) {
 #ifdef CONFIG_HUSB238A
   config.max_uri_handlers += 2; // USB-PD supply get/post
 #endif
+#ifdef CONFIG_ENABLE_AIRPLAY_ARTWORK
+  config.max_uri_handlers += 1; // current AirPlay album artwork
+#endif
 #ifdef CONFIG_DAC_TAS57XX
   config.max_uri_handlers += 11; // tuning page + HF1/HF3 get/post/commit/revert
 #endif
@@ -3476,6 +3513,13 @@ esp_err_t web_server_start(uint16_t port) {
   httpd_uri_t status_uri = {
       .uri = "/api/status", .method = HTTP_GET, .handler = status_handler};
   register_uri(&status_uri);
+
+#ifdef CONFIG_ENABLE_AIRPLAY_ARTWORK
+  httpd_uri_t album_art_uri = {.uri = "/api/album-art",
+                               .method = HTTP_GET,
+                               .handler = album_art_handler};
+  register_uri(&album_art_uri);
+#endif
 
   httpd_uri_t system_info_uri = {.uri = "/api/system/info",
                                  .method = HTTP_GET,

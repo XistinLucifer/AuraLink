@@ -1,4 +1,4 @@
-name: Build ESP32-S3 AirPlay 2 firmware
+name: Build AuraLink ESP32-S3 firmware
 
 on:
   push:
@@ -26,14 +26,14 @@ jobs:
             set -e
             idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3" build
             cd build
-            esptool.py --chip esp32s3 merge_bin --format raw -o AirPlay-ESP32S3-N16R8-factory.bin $(cat flash_args)
-            cp AirPlay-ESP32S3-N16R8-factory.bin ../AirPlay-ESP32S3-N16R8-factory.bin
+            esptool.py --chip esp32s3 merge_bin --format raw -o AuraLink-ESP32S3-N16R8-factory.bin $(cat flash_args)
+            cp AuraLink-ESP32S3-N16R8-factory.bin ../AuraLink-ESP32S3-N16R8-factory.bin
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AirPlay-ESP32S3-N16R8
+          name: AuraLink-ESP32S3-N16R8
           path: |
-            AirPlay-ESP32S3-N16R8-factory.bin
+            AuraLink-ESP32S3-N16R8-factory.bin
             sdkconfig
             components/boards/partitions-16m.csv

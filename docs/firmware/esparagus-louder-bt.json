@@ -1,5 +1,5 @@
 {
-  "name": "ESP32 AirPlay 2 Receiver (Esparagus Louder)",
+  "name": "AuraLink — ESP32 AirPlay 2 Receiver (Esparagus Louder)",
   "version": "latest",
   "new_install_prompt_erase": true,
   "builds": [
