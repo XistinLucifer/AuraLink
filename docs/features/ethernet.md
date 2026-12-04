@@ -1,8 +1,8 @@
 # Ethernet (W5500)
 
-The [Esparagus Audio Brick](../boards/esparagus-audio-brick.md) supports wired Ethernet
-through a **W5500 SPI module**, giving a reliable low-latency connection where WiFi is
-unreliable or unavailable.
+The firmware contains a W5500 SPI Ethernet driver for hardware configured with
+the matching pins. Ethernet is not part of the retained ESP32-S3 N16R8 target,
+which uses WiFi.
 
 ## How it works
 

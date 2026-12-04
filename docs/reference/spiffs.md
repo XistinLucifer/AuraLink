@@ -123,5 +123,5 @@ maximum upload size is 64 KB.
 | --- | --- |
 | `/spiffs/www/` | Web server — setup portal, logs, equaliser |
 | `/spiffs/hf/base-hf<n>-<rate>.bin` | [HybridFlow DSP](../features/hybridflow.md) |
-| `/spiffs/hf/tas5825m_fw-<rate>.bin` | [Full PPC3 tuning](../boards/esparagus-audio-brick.md#full-ppc3-tuning) |
+| `/spiffs/hf/tas5825m_fw-<rate>.bin` | Optional TAS5825M PPC3 tuning supplied by the user |
 | `/spiffs/bg/background.bin` | [ST7789 background image](../features/tft-display.md#background-image) |

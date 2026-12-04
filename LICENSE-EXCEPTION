@@ -22,7 +22,7 @@ non-source form or distributed under license terms restricting its use or
 redistribution to Espressif Systems products. This includes, without
 limitation:
 
-  - espressif/esp_audio_codec — the ALAC and AAC decoder libraries, shipped
+  - espressif/esp_audio_codec — the ALAC, AAC and MP3 decoder libraries, shipped
     as precompiled archives under the "Espressif Modified MIT License",
     which limits use and redistribution to Espressif Systems products.
   - Any Wi-Fi, Bluetooth controller, or radio PHY library distributed with

@@ -306,16 +306,14 @@ pairing PIN and token are only meaningful once it is active.
 
 ## Building
 
-Nothing has to be built to try Sendspin — every shipping image carries it except
-`smartamp` and `esp32wrover-dev`, which are excluded on flash grounds: both pair Bluetooth
-with a 1.92 MB app slot and have only 4–5 % of it free before Sendspin is added, which is
-too little to absorb any later growth. It also needs **PSRAM**, so it is absent from a
-board configured without any.
+The ESP32-S3 N16R8 build includes Sendspin support, but the saved setting is off by
+default. Enable it from the web UI and restart the device to try it. Sendspin requires
+**PSRAM**.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `CONFIG_SENDSPIN_ENABLE` | `y` where there is PSRAM | Build the player role, ~73 KB of flash |
-| `CONFIG_SENDSPIN_OPUS` | `y` on S3/P4 | Offer Opus as well as FLAC and PCM |
+| `CONFIG_SENDSPIN_OPUS` | `y` on S3 | Offer Opus as well as FLAC and PCM |
 | `CONFIG_SENDSPIN_TIMELINE_BLOCKS` | `1024` with Opus, else `192` | Playout depth, in 512-frame blocks |
 | `CONFIG_SENDSPIN_RX_BUFFER_SIZE` | `32768` | Largest message accepted from the server |
 | `CONFIG_SENDSPIN_TIME_SYNC_INTERVAL_MS` | `2000` | Steady-state clock sync interval |

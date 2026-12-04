@@ -180,6 +180,11 @@ void audio_output_set_source(audio_output_source_fn source);
 size_t audio_output_read_source(int16_t *buffer, size_t samples);
 
 /**
+ * Volume for the currently selected output source.
+ */
+int32_t audio_output_get_source_volume_q15(void);
+
+/**
  * Number of output-underrun episodes since boot: the DMA clocked out
  * descriptors the playback task never filled, so that much output time was
  * emitted as silence and lost from the playout position.  Non-zero values

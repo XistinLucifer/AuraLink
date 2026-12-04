@@ -39,23 +39,11 @@ Secure Simple Pairing (SSP) can optionally be enabled for Bluetooth 2.1+ devices
 uses numeric confirmation instead of a PIN. SSP needs a display to show the confirmation
 number, and that is not implemented yet.
 
-## Build environments
+## Availability on this target
 
-| Environment | Board | Features |
-| --- | --- | --- |
-| `squeezeamp-bt` | SqueezeAMP | AirPlay + Bluetooth |
-| `esparagus-audio-brick-bt` | Esparagus Audio Brick, ESP32 revision | AirPlay + Bluetooth + Ethernet |
-| `esparagus-louder-bt` | Esparagus Louder | AirPlay + Bluetooth |
-| `esp32wrover-dev` | Freenove ESP32-WROVER | AirPlay + Bluetooth, 4 MB flash |
-| `smartamp` | SmartAmp | AirPlay + Bluetooth, 4 MB flash |
-
-Bluetooth is enabled by layering `config/sdkconfig.defaults.bt` onto a board's defaults. To add it
-to a [custom board](../boards/custom.md), include that file in your
-`SDKCONFIG_DEFAULTS` chain.
-
-Boards sold in both an ESP32 and an ESP32-S3 revision — the
-[Esparagus Audio Brick](../boards/esparagus-audio-brick.md) and Louder — have a `-bt`
-environment for the ESP32 one only. There is nothing to enable on the S3 revision.
+The retained ESP32-S3 N16R8 target does not support Bluetooth Classic A2DP. The
+Bluetooth implementation and defaults remain in the source for other ESP32
+hardware, but no such board target is configured or built in this repository.
 
 ## Buttons over Bluetooth
 

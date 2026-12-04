@@ -37,6 +37,8 @@ CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y
 # mbedTLS: use default allocator so RSA MPI buffers can spill to SPIRAM
 # when internal DRAM is tight (audio task stacks pre-allocated there).
 CONFIG_MBEDTLS_DEFAULT_MEM_ALLOC=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_AUDIO_DECODER_MP3_SUPPORT=y
 
 # LWIP - increase socket limits for AirPlay
 CONFIG_LWIP_MAX_SOCKETS=16
@@ -72,7 +74,7 @@ CONFIG_LOG_COLORS=y
 
 # Partition table
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="components/boards/partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="components/boards/partitions-16m.csv"
 
 # Compiler optimization
 CONFIG_COMPILER_OPTIMIZATION_PERF=y

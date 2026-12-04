@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Stage data/ into the directory the SPIFFS image is built from.
 
-The 4 MB boards give SPIFFS 188 KB (partitions-4m.csv) and the raw web UI is
-well over that on its own, so the pages are stored gzipped and served with
-Content-Encoding: gzip by serve_spiffs_file() in main/network/web_server.c.
+The raw web UI is larger than the storage budget, so pages are stored gzipped
+and served with Content-Encoding: gzip by serve_spiffs_file() in
+main/network/web_server.c.
 Everything else is copied through untouched — the hybrid flow images are read
 straight off the filesystem by the DAC driver, which cannot decompress.
 

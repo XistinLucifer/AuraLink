@@ -14,6 +14,7 @@
 #include "nvs_flash.h"
 #include "playback_control.h"
 #include "playback_events.h"
+#include "radio.h"
 #include "ptp_clock.h"
 #include "rtsp_server.h"
 #include "settings.h"
@@ -67,6 +68,8 @@ static bool s_airplay_started = false;
 static bool s_airplay_infrastructure_ready = false;
 static bool s_audio_output_ready = false;
 
+static void on_airplay_audio_active(bool active);
+
 /* Task stacks and ordinary malloc() need byte-addressable internal RAM.
  * MALLOC_CAP_INTERNAL on its own also counts the leftover IRAM that is added
  * to the heap, which is 32-bit access only, so it reports headroom no stack
@@ -97,6 +100,38 @@ static esp_err_t ensure_audio_output(void) {
   return err;
 }
 
+static esp_err_t on_radio_output_transition(bool active) {
+  if (active) {
+    const playback_source_t source = playback_events_active_source();
+    if (source != PLAYBACK_SOURCE_NONE && source != PLAYBACK_SOURCE_RADIO) {
+      return ESP_ERR_INVALID_STATE;
+    }
+#ifdef CONFIG_BT_A2DP_ENABLE
+    if (bt_a2dp_sink_is_connected()) {
+      return ESP_ERR_INVALID_STATE;
+    }
+#endif
+#ifdef CONFIG_USB_AUDIO_SINK
+    if (usb_audio_sink_is_streaming()) {
+      return ESP_ERR_INVALID_STATE;
+    }
+#endif
+    esp_err_t err = ensure_audio_output();
+    if (err != ESP_OK) {
+      return err;
+    }
+    audio_output_start();
+    playback_control_set_source(PLAYBACK_SOURCE_RADIO);
+    return ESP_OK;
+  }
+
+  if (playback_control_get_source() == PLAYBACK_SOURCE_RADIO) {
+    playback_control_set_source(s_airplay_started ? PLAYBACK_SOURCE_AIRPLAY
+                                                  : PLAYBACK_SOURCE_NONE);
+  }
+  return ESP_OK;
+}
+
 static void start_airplay_services(void) {
   if (s_airplay_started) {
     return;
@@ -115,6 +150,7 @@ static void start_airplay_services(void) {
 
     ESP_ERROR_CHECK(hap_init());
     ESP_ERROR_CHECK(audio_receiver_init());
+    audio_receiver_set_activity_callback(on_airplay_audio_active);
     ESP_ERROR_CHECK(ensure_audio_output());
     mdns_airplay_init();
     s_airplay_infrastructure_ready = true;
@@ -125,7 +161,9 @@ static void start_airplay_services(void) {
   ESP_ERROR_CHECK(rtsp_server_start());
 
   s_airplay_started = true;
-  playback_control_set_source(PLAYBACK_SOURCE_AIRPLAY);
+  if (!radio_is_active()) {
+    playback_control_set_source(PLAYBACK_SOURCE_AIRPLAY);
+  }
   ESP_LOGI(TAG, "AirPlay ready");
   log_dram("airplay");
 }
@@ -223,6 +261,7 @@ static void on_usb_audio_state_changed(bool streaming) {
   sendspin_set_output_available(!streaming);
 #endif
   if (streaming) {
+    radio_stop();
     ESP_LOGI(TAG, "USB audio streaming — disabling AirPlay");
     stop_airplay_services();
     playback_control_set_source(PLAYBACK_SOURCE_USB);
@@ -252,6 +291,7 @@ static void on_usb_audio_state_changed(bool streaming) {
 // WebSocket handler when the server starts or ends a stream.
 static void on_sendspin_activity(bool active) {
   if (active) {
+    radio_stop();
     ESP_LOGI(TAG, "Sendspin stream started");
     playback_control_set_source(PLAYBACK_SOURCE_SENDSPIN);
     return;
@@ -266,6 +306,7 @@ static void on_sendspin_activity(bool active) {
     start_airplay_services();
   }
 }
+#endif
 
 // AirPlay wins any contest for the output.  Telling Sendspin the output is
 // gone ends the stream through the protocol, so the server knows to stop
@@ -285,22 +326,21 @@ static void on_airplay_audio_active(bool active) {
       return;
     }
 #endif
-    ESP_LOGI(TAG, "AirPlay session ended — output released to Sendspin");
+#ifdef CONFIG_SENDSPIN_ENABLE
     sendspin_set_output_available(true);
+#endif
     return;
   }
 
-  ESP_LOGI(TAG, "AirPlay session — taking the output from Sendspin");
-  // Register AirPlay as a source before Sendspin drops its own, so the
-  // aggregate never falls to nothing in between: that would emit DISCONNECTED
-  // and power-cycle the amplifier on every takeover.
-  playback_events_emit(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_CONNECTED, NULL);
+  radio_stop();
+#ifdef CONFIG_SENDSPIN_ENABLE
   sendspin_set_output_available(false);
-  // sendspin_player_stream_end() stops the playback task on its way out.
+#endif
+  ESP_LOGI(TAG, "AirPlay session — taking the output");
+  playback_events_emit(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_CONNECTED, NULL);
   audio_output_start();
   playback_control_set_source(PLAYBACK_SOURCE_AIRPLAY);
 }
-#endif
 
 #ifdef CONFIG_BT_A2DP_ENABLE
 static void on_bt_state_changed(bool connected) {
@@ -308,6 +348,7 @@ static void on_bt_state_changed(bool connected) {
   sendspin_set_output_available(!connected);
 #endif
   if (connected) {
+    radio_stop();
     ESP_LOGI(TAG, "BT connected — disabling AirPlay");
     stop_airplay_services();
     bt_coex_post(BT_COEX_EVT_BT_CONNECTED);
@@ -449,6 +490,10 @@ void app_main(void) {
   ESP_ERROR_CHECK(playback_control_init());
   led_init();
   log_dram("spiffs+log");
+  esp_err_t radio_err = radio_init(on_radio_output_transition);
+  if (radio_err != ESP_OK) {
+    ESP_LOGE(TAG, "Internet radio init failed: %s", esp_err_to_name(radio_err));
+  }
 
   // Initialize board-specific hardware (includes I2C/SPI bus for display and
   // DAC)
@@ -521,8 +566,6 @@ void app_main(void) {
     esp_err_t sendspin_err = sendspin_init(on_sendspin_activity);
     if (sendspin_err != ESP_OK) {
       ESP_LOGE(TAG, "Sendspin init failed: %s", esp_err_to_name(sendspin_err));
-    } else {
-      audio_receiver_set_activity_callback(on_airplay_audio_active);
     }
     log_dram("sendspin");
   } else {

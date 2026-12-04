@@ -14,13 +14,12 @@ same code, plus a level and a mute per output.
 
 ## Enabling it
 
-Layer `config/sdkconfig.defaults.software-eq` onto a board's defaults, or turn on
-**Software parametric EQ** under **AuraLink Configuration** in `menuconfig`. For a
-[custom board](../boards/custom.md), `CONFIG_SOFTWARE_EQ=y` in its `sdkconfig.user` file
-does the same. The page itself ships in every filesystem image.
+Layer `config/sdkconfig.defaults.software-eq` onto the ESP32-S3 defaults, or turn
+on **Software parametric EQ** under **AuraLink Configuration** in `menuconfig`.
+The page itself ships in every filesystem image.
 
 ```bash
-idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.software-eq" build
+idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.software-eq" build
 ```
 
 ## What it applies to
@@ -34,10 +33,8 @@ A flat chain with the levels at 0 dB leaves the audio bit for bit as it was.
 
 ## Using the page
 
-The page works as described for the
-[Esparagus Audio Brick](../boards/esparagus-audio-brick.md#equaliser): **Apply** to hear
-an edit, **Commit to flash** to keep it, **Revert** to go back, and the same crossover
-builder and measurement fit. What differs:
+Use **Apply** to hear an edit, **Commit to flash** to keep it, and **Revert** to
+go back. What differs:
 
 - **One amplifier, two outputs.** A is the left channel and B the right. Layouts that need
   a second amplifier are not offered.

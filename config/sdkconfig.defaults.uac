@@ -4,8 +4,8 @@
 # plays the received audio through the same output path AirPlay uses. AirPlay
 # is suspended while the host streams and resumes once the stream goes idle.
 #
-# Layer this on top of a board's own defaults, e.g.
-#   -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.<board>;config/sdkconfig.defaults.uac"
+# Layer after the ESP32-S3 N16R8 defaults, e.g.
+#   -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.uac"
 #
 # Requires a chip with USB OTG (ESP32-S2/S3/P4) and the USB D+/D- pins routed
 # to a device-role (CC pulldown) USB connector.

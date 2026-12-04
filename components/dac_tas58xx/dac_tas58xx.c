@@ -2192,10 +2192,10 @@ static esp_err_t tas58xx_read_reg(uint8_t reg, uint8_t *value) {
 #define BQ_COEFF_SIZE 20   /* bytes per biquad (5 × 4) */
 
 /*
- * Rate every runtime filter design is evaluated against. Boards differ:
- * esparagus-louder and the dual-DAC brick clock the part at 44.1 kHz while
- * the rest run 48 kHz, and a corner designed at the wrong rate lands 8.8%
- * out. dac_on_i2s_started() replaces this with the rate actually in use.
+ * Rate every runtime filter design is evaluated against. Hardware profiles
+ * can clock the part at 44.1 or 48 kHz, and a corner designed at the wrong
+ * rate lands 8.8% out. dac_on_i2s_started() replaces this with the rate
+ * actually in use.
  */
 #ifdef CONFIG_OUTPUT_SAMPLE_RATE_HZ
 static double s_bq_fs = (double)CONFIG_OUTPUT_SAMPLE_RATE_HZ;

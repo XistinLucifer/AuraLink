@@ -49,6 +49,7 @@ set( SRC_FILES
     "buttons.c"
     "playback_control.c"
     "playback_events.c"
+    "radio.c"
     "dacp_client.c"
 )
 
@@ -123,6 +124,7 @@ set( DEPS
     esp_timer
     esp_http_server
     esp_http_client
+    esp_audio_codec
     app_update
     cjson
     mbedtls
@@ -154,11 +156,6 @@ idf_component_register(
     INCLUDE_DIRS ${INC_DIRS}
     PRIV_REQUIRES ${DEPS}
 )
-
-# Enable function wrapping for abort() to intercept panics and mute GPIO
-if(CONFIG_BOARD_SQUEEZEAMP_COMMON)
-    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=abort")
-endif()
 
 # Composite UAC + HID device. CONFIG_USB_DEVICE_UAC_AS_PART makes
 # usb_device_uac withhold its own descriptors, tusb_config.h and include paths

@@ -263,8 +263,8 @@ static esp_err_t buffered_start(audio_stream_t *stream, uint16_t port) {
   }
 
   // Worst-case memory snapshot: buffered streaming is the heaviest concurrent
-  // load (WiFi + lwip + decoder + PCM ring, plus BT controller resident on
-  // squeezeamp-bt).  Use this to size WiFi/TCP buffers without risking OOM.
+  // load (WiFi + lwIP + decoder + PCM ring, plus any optional resident stacks).
+  // Use this to size WiFi/TCP buffers without risking OOM.
   ESP_LOGI(TAG,
            "Buffered start: free heap %lu DRAM (largest block %lu), "
            "%lu SPIRAM",

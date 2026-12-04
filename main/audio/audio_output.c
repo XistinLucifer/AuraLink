@@ -461,7 +461,8 @@ static void playback_task(void *arg) {
         play_buf = resample_buf;
       }
       const void *words =
-          process_pcm(play_buf, play_samples, airplay_get_volume_q15(), &out);
+          process_pcm(play_buf, play_samples,
+                      audio_output_get_source_volume_q15(), &out);
       feed_led(words, play_samples);
       if (i2s_channel_write(tx_handle, words, play_samples * OUT_FRAME_BYTES,
                             &written, portMAX_DELAY) == ESP_OK) {
@@ -479,7 +480,8 @@ static void playback_task(void *arg) {
       // audio arrives.
       memset(pcm, 0, (size_t)FRAME_SAMPLES * 2 * sizeof(int16_t));
       const void *words =
-          process_pcm(pcm, FRAME_SAMPLES, airplay_get_volume_q15(), &out);
+          process_pcm(pcm, FRAME_SAMPLES,
+                      audio_output_get_source_volume_q15(), &out);
       feed_led(words, FRAME_SAMPLES);
       if (i2s_channel_write(tx_handle, words,
                             (size_t)FRAME_SAMPLES * OUT_FRAME_BYTES, &written,

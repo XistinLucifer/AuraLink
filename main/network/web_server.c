@@ -29,6 +29,7 @@
 #include "log_stream.h"
 #include "rtsp_server.h"
 #include "playback_events.h"
+#include "radio.h"
 #include "audio_delay.h"
 #include "audio_output.h"
 #include "esp_app_desc.h"
@@ -810,6 +811,161 @@ static esp_err_t volume_post_handler(httpd_req_t *req) {
   return ESP_OK;
 }
 
+static esp_err_t radio_stations_get_handler(httpd_req_t *req) {
+  cJSON *json = cJSON_CreateObject();
+  if (!json) {
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  cJSON *stations = cJSON_AddArrayToObject(json, "stations");
+  if (!stations) {
+    cJSON_Delete(json);
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  const size_t count = radio_station_count();
+  for (size_t i = 0; i < count; i++) {
+    radio_station_t station;
+    if (radio_get_station(i, &station) != ESP_OK) {
+      cJSON_Delete(json);
+      httpd_resp_send_500(req);
+      return ESP_FAIL;
+    }
+    cJSON *entry = cJSON_CreateObject();
+    if (!entry) {
+      cJSON_Delete(json);
+      httpd_resp_send_500(req);
+      return ESP_FAIL;
+    }
+    cJSON_AddStringToObject(entry, "name", station.name);
+    cJSON_AddStringToObject(entry, "url", station.url);
+    cJSON_AddItemToArray(stations, entry);
+  }
+  cJSON_AddNumberToObject(json, "current", radio_current_station());
+  cJSON_AddBoolToObject(json, "playing", radio_is_active());
+  char title[RADIO_STATION_NAME_MAX] = {0};
+  radio_get_title(title, sizeof(title));
+  cJSON_AddStringToObject(json, "title", title);
+  cJSON_AddBoolToObject(json, "success", true);
+  char *json_str = cJSON_PrintUnformatted(json);
+  cJSON_Delete(json);
+  if (!json_str) {
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_send(req, json_str, HTTPD_RESP_USE_STRLEN);
+  free(json_str);
+  return ESP_OK;
+}
+
+static esp_err_t radio_stations_post_handler(httpd_req_t *req) {
+  char *content = recv_body(req, 16384);
+  if (!content) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid station list");
+    return ESP_FAIL;
+  }
+  cJSON *json = cJSON_Parse(content);
+  free(content);
+  cJSON *items = json ? cJSON_GetObjectItem(json, "stations") : NULL;
+  const int count = cJSON_IsArray(items) ? cJSON_GetArraySize(items) : 0;
+  if (count < 1 || count > RADIO_STATION_MAX) {
+    cJSON_Delete(json);
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                        "Expected 1 to 32 stations");
+    return ESP_FAIL;
+  }
+  radio_station_t *stations =
+      heap_caps_calloc((size_t)count, sizeof(*stations),
+                       MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!stations) {
+    cJSON_Delete(json);
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  bool valid = true;
+  for (int i = 0; i < count; i++) {
+    const cJSON *entry = cJSON_GetArrayItem(items, i);
+    const cJSON *name = cJSON_GetObjectItem(entry, "name");
+    const cJSON *url = cJSON_GetObjectItem(entry, "url");
+    if (!cJSON_IsString(name) || !cJSON_IsString(url) || !name->valuestring ||
+        !url->valuestring ||
+        strlen(name->valuestring) >= sizeof(stations[i].name) ||
+        strlen(url->valuestring) >= sizeof(stations[i].url)) {
+      valid = false;
+      break;
+    }
+    strcpy(stations[i].name, name->valuestring);
+    strcpy(stations[i].url, url->valuestring);
+  }
+  cJSON_Delete(json);
+  if (!valid) {
+    heap_caps_free(stations);
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                        "Station name or URL is invalid");
+    return ESP_FAIL;
+  }
+  const esp_err_t err = radio_set_stations(stations, (size_t)count);
+  heap_caps_free(stations);
+  if (err != ESP_OK) {
+    httpd_resp_send_err(req, err == ESP_ERR_INVALID_ARG ||
+                                err == ESP_ERR_INVALID_SIZE
+                                ? HTTPD_400_BAD_REQUEST
+                                : HTTPD_500_INTERNAL_SERVER_ERROR,
+                        err == ESP_ERR_INVALID_ARG
+                            ? "Stations require a name and HTTPS URL"
+                            : err == ESP_ERR_INVALID_SIZE
+                                  ? "Station list is too large to save"
+                            : "Could not save station list");
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_sendstr(req, "{\"success\":true}");
+  return ESP_OK;
+}
+
+static esp_err_t radio_play_post_handler(httpd_req_t *req) {
+  char *content = recv_body(req, 128);
+  if (!content) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected station index");
+    return ESP_FAIL;
+  }
+  cJSON *json = cJSON_Parse(content);
+  free(content);
+  const cJSON *index = json ? cJSON_GetObjectItem(json, "index") : NULL;
+  const bool valid = json_int_in_range(index, 0, RADIO_STATION_MAX - 1);
+  const esp_err_t err =
+      valid ? radio_play((size_t)index->valueint) : ESP_ERR_INVALID_ARG;
+  cJSON_Delete(json);
+  if (err != ESP_OK) {
+    const bool busy = err == ESP_ERR_INVALID_STATE;
+    if (busy) {
+      httpd_resp_set_status(req, "409 Conflict");
+      httpd_resp_set_type(req, "text/plain");
+      httpd_resp_sendstr(req, "Another audio source owns the output");
+    } else {
+      httpd_resp_send_err(req,
+                          err == ESP_ERR_INVALID_ARG
+                              ? HTTPD_400_BAD_REQUEST
+                              : HTTPD_500_INTERNAL_SERVER_ERROR,
+                          err == ESP_ERR_INVALID_ARG
+                              ? "Invalid station index"
+                              : "Could not start radio");
+    }
+    return ESP_FAIL;
+  }
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_sendstr(req, "{\"success\":true}");
+  return ESP_OK;
+}
+
+static esp_err_t radio_stop_post_handler(httpd_req_t *req) {
+  radio_stop();
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_sendstr(req, "{\"success\":true}");
+  return ESP_OK;
+}
+
 #ifdef DAC_HAS_SUB_OFFSET
 static esp_err_t sub_offset_get_handler(httpd_req_t *req) {
   cJSON *json = cJSON_CreateObject();
@@ -1543,6 +1699,8 @@ static const char *source_name(playback_source_t source) {
     return "usb";
   case PLAYBACK_SOURCE_SENDSPIN:
     return "sendspin";
+  case PLAYBACK_SOURCE_RADIO:
+    return "radio";
   default:
     return "";
   }
@@ -3297,7 +3455,7 @@ esp_err_t web_server_start(uint16_t port) {
   // Slots are allocated up front and httpd_register_uri_handler failures are
   // unchecked, so an undercount silently drops whatever registers last, which
   // is log_stream's /ws/logs. Keep these in step with the handlers below.
-  config.max_uri_handlers = 43; // 37 here + /ws/logs, plus 5 spare
+  config.max_uri_handlers = 47; // 41 here + /ws/logs, plus 5 spare
 #ifdef CONFIG_SENDSPIN_ENABLE
   config.max_uri_handlers += 5; // /sendspin + mode get/post + unpair + reset
   // The Sendspin server holds its WebSocket open for as long as the speaker
@@ -3421,6 +3579,28 @@ esp_err_t web_server_start(uint16_t port) {
                                  .method = HTTP_POST,
                                  .handler = volume_post_handler};
   register_uri(&volume_post_uri);
+
+  httpd_uri_t radio_stations_get_uri = {
+      .uri = "/api/radio/stations",
+      .method = HTTP_GET,
+      .handler = radio_stations_get_handler};
+  register_uri(&radio_stations_get_uri);
+
+  httpd_uri_t radio_stations_post_uri = {
+      .uri = "/api/radio/stations",
+      .method = HTTP_POST,
+      .handler = radio_stations_post_handler};
+  register_uri(&radio_stations_post_uri);
+
+  httpd_uri_t radio_play_uri = {.uri = "/api/radio/play",
+                                .method = HTTP_POST,
+                                .handler = radio_play_post_handler};
+  register_uri(&radio_play_uri);
+
+  httpd_uri_t radio_stop_uri = {.uri = "/api/radio/stop",
+                                .method = HTTP_POST,
+                                .handler = radio_stop_post_handler};
+  register_uri(&radio_stop_uri);
 
 #ifdef DAC_HAS_SUB_OFFSET
   httpd_uri_t sub_offset_get_uri = {.uri = "/api/audio/sub",

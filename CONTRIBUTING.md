@@ -21,14 +21,11 @@ Do not paste in code from projects whose license is incompatible with the GPL, a
 where the code came from when you bring in code that is compatible, so it can be recorded
 in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-## Branches
+## Build workflow
 
-**Open pull requests against `staging`, not `main`.**
-
-`staging` is the integration branch. Every push to it replaces the rolling `beta`
-pre-release, so merged work is immediately installable from the browser installer and can
-be tried on hardware before it reaches anyone running a release. `main` carries stable
-releases and moves only when a version is tagged.
+`.github/workflows/build.yml` runs on every push and can also be started manually from the
+Actions tab. It builds the ESP32-S3 N16R8 target and uploads a factory image as the
+`AuraLink-ESP32S3-N16R8` artifact.
 
 ## Formatting
 

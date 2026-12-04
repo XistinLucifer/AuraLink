@@ -3,8 +3,7 @@
 # reverting to mkdocs + mkdocs-material needs no changes to this file.
 site_name: AuraLink
 site_description: >-
-  AuraLink turns supported ESP32 boards into wireless AirPlay 2 speakers.
-  ALAC and AAC decoding, Bluetooth A2DP, Ethernet, displays and OTA updates.
+  AuraLink turns an ESP32-S3 N16R8 and PCM5102A DAC into an AirPlay 2 speaker and internet radio player.
 site_url: https://rbouteiller.github.io/airplay-esp32/
 repo_url: https://github.com/rbouteiller/airplay-esp32
 repo_name: rbouteiller/airplay-esp32
@@ -84,13 +83,6 @@ plugins:
 extra_css:
   - assets/css/extra.css
 
-# Both of these are ES modules, so the script tags need type="module" or the
-# browser refuses to load them and the features silently do nothing.
-extra_javascript:
-  - path: https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module
-    type: module
-  - assets/js/install-buttons.js
-
 extra:
   social:
     - icon: fontawesome/brands/github
@@ -110,16 +102,8 @@ nav:
   - Boards:
       - boards/index.md
       - ESP32-S3 + PCM5102A: boards/esp32s3-pcm5102a.md
-      - SqueezeAMP: boards/squeezeamp.md
-      - Esparagus Audio Brick: boards/esparagus-audio-brick.md
-      - Esparagus Audio Brick Dual: boards/esparagus-audio-brick-dual-dac.md
-      - HiFi-ESP32: boards/hifi-esp32.md
-      - Loud-ESP32 and Esparagus Echo: boards/loud-esp32.md
-      - Amped-ESP32: boards/amped-esp32.md
-      - Louder-ESP32: boards/louder-esp32.md
-      - Seeed XIAO ESP32-C5: boards/xiao-esp32c5.md
-      - Custom board: boards/custom.md
   - Features:
+      - Internet radio: features/internet-radio.md
       - Bluetooth A2DP: features/bluetooth.md
       - USB audio (UAC): features/usb-audio.md
       - Sendspin (experimental): features/sendspin.md

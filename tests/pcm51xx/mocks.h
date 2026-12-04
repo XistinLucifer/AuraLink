@@ -30,16 +30,6 @@ void mock_log(const char *tag, const char *format, ...);
 
 typedef void *i2c_master_bus_handle_t;
 typedef void *i2c_master_dev_handle_t;
-typedef struct {
-  int i2c_port, sda_io_num, scl_io_num, clk_source, glitch_ignore_cnt;
-  struct {
-    bool enable_internal_pullup;
-  } flags;
-} i2c_master_bus_config_t;
-#define I2C_CLK_SRC_DEFAULT 0
-esp_err_t i2c_new_master_bus(const i2c_master_bus_config_t *config,
-                             i2c_master_bus_handle_t *bus);
-esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t bus);
 esp_err_t i2c_master_probe(i2c_master_bus_handle_t bus, uint16_t address,
                            int timeout);
 esp_err_t board_i2c_add_device(i2c_master_bus_handle_t bus, uint8_t address,
@@ -60,14 +50,6 @@ typedef struct {
 #define GPIO_INTR_DISABLE     0
 esp_err_t gpio_config(const gpio_config_t *config);
 esp_err_t gpio_set_level(int gpio, uint32_t level);
-
-typedef struct {
-  int mosi_io_num, miso_io_num, sclk_io_num, quadwp_io_num, quadhd_io_num;
-} spi_bus_config_t;
-#define SPI2_HOST       1
-#define SPI_DMA_CH_AUTO 0
-esp_err_t spi_bus_initialize(int host, const spi_bus_config_t *config, int dma);
-esp_err_t spi_bus_free(int host);
 
 typedef void *SemaphoreHandle_t;
 SemaphoreHandle_t xSemaphoreCreateMutex(void);

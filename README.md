@@ -1,10 +1,15 @@
 # AuraLink — ESP32-S3 AirPlay 2 speaker
 
-AirPlay 2 audio receiver for an ESP32-S3 N16R8 development board, PCM5102 I2S
-DAC, and 0.96-inch SSD1306 OLED. The OLED shows the current track title and
-artist. Firmware is built by GitHub Actions; no local ESP-IDF setup is needed.
+AirPlay 2 audio receiver and internet radio player for an ESP32-S3 N16R8
+development board, PCM5102 I2S DAC, and 0.96-inch SSD1306 OLED. The OLED shows
+the AirPlay track title and artist, or the radio song title with the station
+name as a fallback. Firmware is built by GitHub Actions; no local ESP-IDF setup
+is needed.
 When the AirPlay sender provides cover art, the web UI displays it beside the
 now-playing details.
+
+The web UI includes 25 preloaded internet radio stations, plus controls to add,
+edit and remove stations.
 
 The receiver firmware is based on the open-source
 [rbouteiller/airplay-esp32](https://github.com/rbouteiller/airplay-esp32)

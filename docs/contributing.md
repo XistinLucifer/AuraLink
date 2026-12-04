@@ -69,59 +69,15 @@ A hook auto-formats staged C and H files and runs clang-tidy. Enable it once per
 git config core.hooksPath .githooks
 ```
 
-## Branches
-
-**Open pull requests against `staging`, not `main`.**
-
-`staging` is the integration branch. Every push to it rebuilds the firmware matrix and
-replaces the rolling `beta` pre-release, so anything merged there is immediately
-installable from the [browser installer](getting-started/flashing.md#beta-builds) and can
-be tried on real hardware before it reaches anyone running a release.
-
-`main` carries stable releases. It is what the documentation site is published from and
-what the release install buttons serve, and it moves only when `staging` has proved itself
-and a version is tagged.
-
-`version.txt` on `staging` must stay ahead of the latest release or the beta job fails, so
-bump it as soon as a release goes out.
-
-!!! warning "Rebase before merging"
-
-    A pull request is checked against `staging` **as it was when the check ran**. If
-    another PR merges in the meantime, a green tick can go red on merge — two branches
-    that touch different files merge without conflict but can still break the build
-    together, which is exactly how the SPIFFS partition overflowed once already.
-    Enable *Require branches to be up to date before merging* on `staging`, or rebase
-    and wait for a fresh run before merging anything non-trivial.
-
 ## CI
 
-On every pull request to `main` or `staging`, and on every push to `main`:
+`.github/workflows/build.yml` runs on every push and can also be started manually from the
+Actions tab. It builds the ESP32-S3 N16R8 target and uploads a factory image as the
+`AuraLink-ESP32S3-N16R8` artifact.
 
-| Job | What it does |
-| --- | --- |
-| `format-check` | `clang-format` dry run over all C/H files, excluding `components/u8g2` |
-| `lint-check` | `scripts/lint.sh`: `clang-tidy` over every source, across the configs that build them |
-| `output-backends` | Builds the S/PDIF and USB output backends so every backend keeps linking |
-| `build` | Builds the target matrix |
-
-A pull request that touches only Markdown skips the firmware jobs, so a docs typo does not
-cost an ESP-IDF toolchain build.
-
-The target list lives in `.github/workflows/targets.json`. A pull request builds only the
-entries flagged `"core": true` — enough to cover every chip and every board support
-directory — while a push to `main` and a push to `staging` build all of them. The matrix
-does not fail fast, and the beta job publishes whatever succeeded, so one board failing to
-compile does not withhold every other board's build.
-
-Adding a target means an entry in `targets.json` **and** a matching
-`docs/firmware/<name>.json` manifest whose `parts[0].path` is
-`airplay2-receiver-<name>.bin`. The docs workflow silently drops a manifest whose binary is
-missing from the release, so a target added here shows up in the browser installer only
-once a release actually carries it.
-
-Tagging `vMAJOR.MINOR.PATCH` triggers a release, which validates the tag against
-`version.txt` and publishes merged firmware binaries.
+The lint script configures several ESP32-S3 variants to cover the default build and
+optional audio backends. New source files should be included by one of those configurations
+or explicitly excluded when they are not built for this target.
 
 ## Testing
 

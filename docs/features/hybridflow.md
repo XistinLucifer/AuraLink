@@ -157,6 +157,5 @@ to reading the tuning out of the flow itself and logs a warning.
 
 ## Related
 
-- [SqueezeAMP](../boards/squeezeamp.md)
 - [SPIFFS filesystem](../reference/spiffs.md)
 - [AirPlay tuning](airplay-tuning.md)

@@ -21,22 +21,11 @@ LINT_OPTIONS="CONFIG_LOG_MAXIMUM_LEVEL_VERBOSE=y"
 
 # name | target | sdkconfig defaults | extra options for the lint only
 CONFIGS=(
-  "esp32s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3|"
-  "audio-brick-dual-uac|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esparagus-audio-brick-dual-dac;config/sdkconfig.defaults.uac|"
-  "squeezeamp-bt|esp32|config/sdkconfig.defaults;config/sdkconfig.defaults.squeezeamp;config/sdkconfig.defaults.bt|"
-  "hifi-esp32-plus-bt|esp32|config/sdkconfig.defaults;config/sdkconfig.defaults.hifi-esp32-plus;config/sdkconfig.defaults.bt|"
-  # ES8388 has no board; build its driver here.
-  "waveshare-esp32s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.waveshare-esp32s3|CONFIG_DAC_ES8388=y"
-  "wrover-spdif|esp32|config/sdkconfig.defaults;config/sdkconfig.defaults.wrover;config/sdkconfig.defaults.spdif|"
-  "esp32s2-usb|esp32s2|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s2;config/sdkconfig.defaults.usb|"
-  "esp32c5|esp32c5|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32c5|"
-  # clang can't target P4 rev 3+; the revision doesn't matter to linting.
-  "esp32p4|esp32p4|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32p4|CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y"
-  "loud-esp32-s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.loud-esp32-s3|"
-  "hifi-esp32-s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.hifi-esp32-s3|"
-  "louder-esp32-s3-mini|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.louder-esp32-s3-mini|"
-  "amped-esparagus-plus-s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.amped-esparagus-plus-s3|"
-  "software-eq|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.uac;config/sdkconfig.defaults.software-eq|"
+  "esp32s3|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3|"
+  "spdif|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.spdif|"
+  "usb|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.usb|"
+  "uac|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.uac|"
+  "software-eq|esp32s3|config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.software-eq|"
 )
 
 FIX=""
@@ -66,7 +55,9 @@ unset IDF_TARGET
 # Sources, minus vendored u8g2.
 sources() {
   find main components -path components/u8g2 -prune -o \
-    -path components/u8g2-hal-esp-idf -prune -o -name '*.c' -print | sort
+    -path components/u8g2-hal-esp-idf -prune -o \
+    -path main/audio/a2dp_sink.c -prune -o \
+    -path main/bt_coex.c -prune -o -name '*.c' -print | sort
 }
 
 if [ $# -gt 0 ]; then

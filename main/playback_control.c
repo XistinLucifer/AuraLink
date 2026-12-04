@@ -197,6 +197,7 @@ void playback_control_volume_up(void) {
   switch (s_source) {
   case PLAYBACK_SOURCE_AIRPLAY:
   case PLAYBACK_SOURCE_SENDSPIN:
+  case PLAYBACK_SOURCE_RADIO:
     local_adjust_volume(VOLUME_STEP_DB);
     break;
 #ifdef CONFIG_BT_A2DP_ENABLE
@@ -218,6 +219,7 @@ void playback_control_volume_down(void) {
   switch (s_source) {
   case PLAYBACK_SOURCE_AIRPLAY:
   case PLAYBACK_SOURCE_SENDSPIN:
+  case PLAYBACK_SOURCE_RADIO:
     local_adjust_volume(-VOLUME_STEP_DB);
     break;
 #ifdef CONFIG_BT_A2DP_ENABLE

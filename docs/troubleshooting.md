@@ -190,7 +190,7 @@ pio run -e <env> -t build
 ### PlatformIO cannot find a platform for my chip
 
 The selected PlatformIO platform and matching toolchain are pinned in `platformio.ini`
-and installed automatically on the first build. See [Seeed XIAO ESP32-C5](boards/xiao-esp32c5.md).
+and installed automatically on the first build.
 
 ## Still stuck?
 

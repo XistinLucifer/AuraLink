@@ -89,7 +89,7 @@ static void apply_volume(int16_t *buf, size_t n) {
   // ~3 ms time constant and a worst-case per-frame gain step of ~0.4%,
   // with a minimum step of 1 so the ramp always completes.
   static int32_t cur_q15 = -1;
-  int32_t target = airplay_get_volume_q15();
+  int32_t target = audio_output_get_source_volume_q15();
   if (cur_q15 < 0) {
     cur_q15 = target; // first call: no audio has played yet, jump silently
   }

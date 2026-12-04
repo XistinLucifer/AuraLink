@@ -8,9 +8,7 @@ cmake_minimum_required(VERSION 3.22.1)
 file(READ "${CMAKE_SOURCE_DIR}/version.txt" PROJECT_VER)
 string(STRIP "${PROJECT_VER}" PROJECT_VER)
 
-# Set by build.yml (-DFIRMWARE_BETA=ON) only for beta.yml's rolling pre-release,
-# so a board flashed from it is identifiable as a beta build rather than a
-# release or a plain dev build.
+# Optional label for builds that should be identifiable as beta firmware.
 option(FIRMWARE_BETA "Tag PROJECT_VER as a beta build" OFF)
 if(FIRMWARE_BETA)
     set(PROJECT_VER "${PROJECT_VER}-beta")
@@ -68,7 +66,7 @@ project(AuraLink VERSION ${PROJECT_VER})
 include(cmake/fix_usb_device_uac_platformio.cmake)
 
 # Build a SPIFFS image from data/ and flash it alongside the firmware.
-# Partition label "storage" matches partitions.csv. Used by:
+# Partition label "storage" matches partitions-16m.csv. Used by:
 #   - components/dac_tas57xx/ (HybridFlow DAC firmware)
 #   - components/display/     (ST7789 background image)
 # Flash firmware + SPIFFS together with: idf.py build flash

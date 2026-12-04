@@ -243,7 +243,7 @@ function bindVolume(range,label){
 bindVolume(volRange,volVal);
 
 /* ---- status ---- */
-var SOURCES={airplay:'AirPlay',bluetooth:'Bluetooth',usb:'USB',sendspin:'Sendspin'};
+var SOURCES={airplay:'AirPlay',bluetooth:'Bluetooth',usb:'USB',sendspin:'Sendspin',radio:'Internet radio'};
 var listeners=[];
 var last=null;
 var legacy=false;

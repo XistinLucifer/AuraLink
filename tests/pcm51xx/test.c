@@ -4,8 +4,6 @@
 #include "mocks.h"
 #include "dac.h"
 #include "dac_pcm51xx.h"
-#include "iot_board.h"
-#include "playback_events.h"
 
 #include <assert.h>
 #include <math.h>
@@ -13,13 +11,12 @@
 #include <string.h>
 
 static int bus_token, device_token, mutex_token;
-static bool device_live, bus_live, spi_live, locked, enabled;
-static bool fail_probe, fail_add, fail_remove, fail_bus, fail_listener;
+static bool device_live, locked, enabled;
+static bool fail_probe, fail_add, fail_remove;
 static bool fail_gpio, fail_mutex, fail_all_writes;
 static int write_count, fail_write;
 static uint8_t regs[256];
 static void (*before_lock)(void);
-static playback_event_callback_t listener;
 
 const char *esp_err_to_name(esp_err_t err) {
   (void)err;
@@ -120,58 +117,9 @@ esp_err_t board_i2c_read(i2c_master_dev_handle_t dev, uint8_t reg,
   return ESP_OK;
 }
 
-esp_err_t i2c_new_master_bus(const i2c_master_bus_config_t *config,
-                             i2c_master_bus_handle_t *bus) {
-  (void)config;
-  assert(!bus_live);
-  if (fail_bus) {
-    return ESP_FAIL;
-  }
-  bus_live = true;
-  *bus = &bus_token;
-  return ESP_OK;
-}
-
-esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t bus) {
-  assert(bus == &bus_token && bus_live && !device_live);
-  bus_live = false;
-  return ESP_OK;
-}
-
-esp_err_t spi_bus_initialize(int host, const spi_bus_config_t *config,
-                             int dma) {
-  (void)config;
-  (void)dma;
-  assert(host == SPI2_HOST && !spi_live);
-  spi_live = true;
-  return ESP_OK;
-}
-
-esp_err_t spi_bus_free(int host) {
-  assert(host == SPI2_HOST && spi_live);
-  spi_live = false;
-  return ESP_OK;
-}
-
 esp_err_t settings_get_volume(float *volume) {
   *volume = -24.0f;
   return ESP_OK;
-}
-
-int playback_events_register(playback_event_callback_t callback, void *data) {
-  (void)data;
-  if (fail_listener) {
-    return -1;
-  }
-  assert(!listener);
-  listener = callback;
-  return 0;
-}
-
-void playback_events_unregister(playback_event_callback_t callback) {
-  if (listener == callback) {
-    listener = NULL;
-  }
 }
 
 static void deinit(void) {
@@ -304,44 +252,10 @@ static void test_deinit_lifetime(void) {
   puts("Passed device removal retry and callbacks waiting across deinit");
 }
 
-static void test_board_failures(void) {
-  bool *failures[] = {&fail_bus, &fail_probe, &fail_listener};
-  for (size_t i = 0; i < sizeof(failures) / sizeof(failures[0]); i++) {
-    *failures[i] = true;
-    assert(iot_board_init() != ESP_OK);
-    assert(!iot_board_is_init() && !listener);
-    assert(!device_live && !bus_live && !spi_live && !enabled);
-    *failures[i] = false;
-    assert(iot_board_init() == ESP_OK);
-    assert(iot_board_is_init() && listener);
-    assert(regs[0x3D] == 0x90 && regs[0x3E] == 0x90);
-    assert(iot_board_init() == ESP_OK);
-    listener(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_PLAYING, NULL, NULL);
-    assert(enabled);
-    listener(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_PAUSED, NULL, NULL);
-    assert(!enabled);
-    assert(iot_board_deinit() == ESP_OK);
-    assert(!device_live && !bus_live && !spi_live && !listener);
-  }
-  fail_write = write_count + 11; // Initial volume write must fail board init.
-  assert(iot_board_init() == ESP_FAIL);
-  assert(!iot_board_is_init() && !device_live && !bus_live && !spi_live);
-  fail_write = 0;
-  assert(iot_board_init() == ESP_OK);
-  fail_remove = true;
-  assert(iot_board_deinit() == ESP_FAIL);
-  assert(!iot_board_is_init() && bus_live && device_live);
-  fail_remove = false;
-  assert(iot_board_init() == ESP_OK); // Reclaims the retained bus first.
-  assert(iot_board_deinit() == ESP_OK);
-  puts("Passed board failure cleanup, saved volume, and initialization retry");
-}
-
 int main(void) {
   dac_register(&dac_pcm51xx_ops);
   test_init_failures();
   test_volume_and_playback();
   test_deinit_lifetime();
-  test_board_failures();
   return 0;
 }

@@ -22,6 +22,8 @@
 
 #include "audio_receiver.h"
 #include "led.h"
+#include "playback_control.h"
+#include "rtsp_server.h"
 
 // ~5 ms of scheduling + write delay between this call and the samples
 // reaching the backend.  Mirrors PIPELINE_LATENCY_US in audio_timing.c.
@@ -43,6 +45,17 @@ size_t audio_output_read_source(int16_t *buffer, size_t samples) {
     return source(buffer, samples);
   }
   return audio_receiver_read(buffer, samples);
+}
+
+int32_t audio_output_get_source_volume_q15(void) {
+  if (playback_control_get_source() == PLAYBACK_SOURCE_RADIO) {
+    if (playback_control_is_muted()) {
+      return 0;
+    }
+    return (int32_t)(((int64_t)playback_control_get_level_percent() * 32768) /
+                     100);
+  }
+  return airplay_get_volume_q15();
 }
 
 // Not weak: every backend wants the same answer, and it is derived entirely

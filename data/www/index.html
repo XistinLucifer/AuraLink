@@ -32,9 +32,18 @@
         .led-brightness-status { min-height: 1em; }
         .led-brightness-status.error { color: #b03b47; }
         .led-brightness-status.success { color: #24854b; }
+        .radio-stations { display: grid; gap: 10px; margin: 18px 0; }
+        .radio-station { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+        .radio-station-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+        .radio-station-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .radio-editor { border-top: 1px solid var(--line); padding-top: 16px; }
+        .radio-editor[hidden] { display: none; }
+        .radio-state { min-height: 1.2em; color: var(--muted); }
+        .radio-state.error { color: #b03b47; }
         @media (max-width: 520px) {
             .now-playing-layout { gap: 14px; }
             .now-playing-art { width: 104px; height: 104px; border-radius: 16px; }
+            .radio-station { align-items: flex-start; flex-direction: column; }
         }
     </style>
 </head>
@@ -69,6 +78,7 @@
         </div>
         <nav class="nav" id="nav">
             <button type="button" class="nav-item active" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg>Overview</button>
+            <button type="button" class="nav-item" data-view="radio"><svg class="ico"><use href="#i-audio"/></svg>Internet radio</button>
             <button type="button" class="nav-item" data-view="wifi"><svg class="ico"><use href="#i-wifi"/></svg>Wi-Fi</button>
             <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio output</button>
             <button type="button" class="nav-item" data-view="device"><svg class="ico"><use href="#i-device"/></svg>Device</button>
@@ -101,6 +111,36 @@
             <div class="card restart-card">
                 <div><h2>Restart device</h2><p class="hint" style="margin:0">Needed after changing Wi-Fi or the AirPlay device name.</p></div>
                 <button type="button" class="btn ghost" onclick="restartDevice()"><svg class="ico"><use href="#i-restart"/></svg>Restart</button>
+            </div>
+        </section>
+
+        <!-- Internet radio -->
+        <section class="view" id="view-radio">
+            <div class="card">
+                <h2>Internet radio</h2>
+                <p class="hint">HTTPS MP3 streams play through the speaker's normal volume and audio processing. AirPlay and USB audio take priority.</p>
+                <p id="radio-state" class="radio-state" aria-live="polite">Radio stopped.</p>
+                <div id="radio-stations" class="radio-stations" aria-label="Saved radio stations"></div>
+                <div class="radio-station-actions">
+                    <button type="button" class="btn" onclick="showRadioEditor(-1)">Add station</button>
+                    <button type="button" class="btn ghost" onclick="stopRadio()">Stop</button>
+                </div>
+                <div id="radio-editor" class="radio-editor" hidden>
+                    <form id="radio-form" onsubmit="saveRadioStation(event)">
+                        <div class="field">
+                            <label for="radio-name">Station name</label>
+                            <input id="radio-name" name="radio_name" maxlength="63" required>
+                        </div>
+                        <div class="field">
+                            <label for="radio-url">HTTPS stream URL</label>
+                            <input id="radio-url" name="radio_url" type="url" maxlength="255" placeholder="https://example.net/live.mp3" required>
+                        </div>
+                        <div class="radio-station-actions">
+                            <button type="submit" class="btn">Save station</button>
+                            <button type="button" class="btn ghost" onclick="hideRadioEditor()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </section>
 
@@ -200,19 +240,19 @@
         <section class="view" id="view-display">
             <div class="card">
                 <h2>Now-playing OLED</h2>
-                <p class="hint">A 0.96-inch, 128×64 SSD1306 screen shows the track title and artist during AirPlay playback.</p>
+                <p class="hint">The display shows AirPlay track metadata or the internet radio station and current song title.</p>
                 <div class="field">
                     <label>Display connection</label>
                     <input type="text" value="I²C · 0x3C · SDA 1 · SCL 2" readonly aria-label="OLED I2C connection details">
                 </div>
-                <p class="small">The display is enabled in the firmware build. Long titles and artist names scroll automatically.</p>
+                <p class="small">The display is enabled in the firmware build. Long track and station names scroll automatically.</p>
             </div>
         </section>
     </main>
 </div>
 
 <script>
-    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio output', device: 'Device', display: 'OLED display', logs: 'Console logs' };
+    var TITLES = { overview: 'Overview', radio: 'Internet radio', wifi: 'Wi-Fi settings', audio: 'Audio output', device: 'Device', display: 'OLED display', logs: 'Console logs' };
     var deviceInfo = {};
     var artworkVersion = null;
     var logSocket = null;
@@ -221,6 +261,10 @@
     var logLineCount = 0;
     var logFollow = true;
     var ledBrightness = null;
+    var radioStations = [];
+    var editingRadioIndex = -1;
+    var radioCurrent = -1;
+    var radioPlaying = false;
 
     function field(name) {
         var el = document.querySelector('[name="' + name + '"]');
@@ -230,6 +274,148 @@
     function summary() {
         document.getElementById('device-hostname').textContent =
             deviceInfo.device_name || 'AuraLink';
+    }
+
+    function renderRadioStations(current, playing) {
+        var list = document.getElementById('radio-stations');
+        list.textContent = '';
+        radioStations.forEach(function (station, index) {
+            var row = document.createElement('div');
+            row.className = 'radio-station';
+            var name = document.createElement('span');
+            name.className = 'radio-station-name';
+            name.textContent = station.name;
+            if (playing && index === current) name.textContent += ' · Playing';
+            var actions = document.createElement('div');
+            actions.className = 'radio-station-actions';
+            var playButton = document.createElement('button');
+            playButton.type = 'button';
+            playButton.className = 'btn';
+            playButton.textContent = 'Play';
+            playButton.onclick = function () { playRadio(index); };
+            var editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'btn ghost';
+            editButton.textContent = 'Edit';
+            editButton.onclick = function () { showRadioEditor(index); };
+            var deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'btn ghost';
+            deleteButton.textContent = 'Delete';
+            deleteButton.onclick = function () { deleteRadioStation(index); };
+            actions.appendChild(playButton);
+            actions.appendChild(editButton);
+            actions.appendChild(deleteButton);
+            row.appendChild(name);
+            row.appendChild(actions);
+            list.appendChild(row);
+        });
+    }
+
+    async function loadRadioStations() {
+        try {
+            var result = await Shell.get('/api/radio/stations');
+            radioStations = result.stations || [];
+            radioCurrent = Number(result.current);
+            radioPlaying = !!result.playing;
+            renderRadioStations(radioCurrent, radioPlaying);
+            setRadioState(result.playing
+                ? 'Playing: ' + (result.title ||
+                    (radioStations[result.current] || {}).name || 'Internet radio')
+                : 'Radio stopped.');
+        } catch (err) {
+            setRadioState('Could not load stations: ' + err.message, true);
+        }
+    }
+
+    function setRadioState(text, isError) {
+        var status = document.getElementById('radio-state');
+        status.textContent = text;
+        status.classList.toggle('error', !!isError);
+    }
+
+    function showRadioEditor(index) {
+        editingRadioIndex = index;
+        var form = document.getElementById('radio-form');
+        form.reset();
+        if (index >= 0) {
+            field('radio_name').value = radioStations[index].name;
+            field('radio_url').value = radioStations[index].url;
+        }
+        document.getElementById('radio-editor').hidden = false;
+        field('radio_name').focus();
+    }
+
+    function hideRadioEditor() {
+        document.getElementById('radio-editor').hidden = true;
+        editingRadioIndex = -1;
+    }
+
+    async function saveRadioStation(event) {
+        event.preventDefault();
+        var name = field('radio_name').value.trim();
+        var url = field('radio_url').value.trim();
+        if (!name || !url.startsWith('https://')) {
+            setRadioState('Enter a station name and an HTTPS stream URL.', true);
+            return;
+        }
+        var updated = radioStations.slice();
+        var station = { name: name, url: url };
+        if (editingRadioIndex < 0) {
+            if (updated.length >= 32) {
+                setRadioState('The station list is full (32 stations).', true);
+                return;
+            }
+            updated.push(station);
+        } else {
+            updated[editingRadioIndex] = station;
+        }
+        try {
+            await Shell.post('/api/radio/stations', { stations: updated });
+            radioStations = updated;
+            hideRadioEditor();
+            renderRadioStations(-1, false);
+            setRadioState('Station list saved.');
+        } catch (err) {
+            setRadioState('Could not save stations: ' + err.message, true);
+        }
+    }
+
+    async function deleteRadioStation(index) {
+        if (radioStations.length <= 1) {
+            setRadioState('Keep at least one station in the list.', true);
+            return;
+        }
+        if (!confirm('Delete ' + radioStations[index].name + '?')) return;
+        var updated = radioStations.slice();
+        updated.splice(index, 1);
+        try {
+            await Shell.post('/api/radio/stations', { stations: updated });
+            radioStations = updated;
+            renderRadioStations(-1, false);
+            setRadioState('Station deleted.');
+        } catch (err) {
+            setRadioState('Could not delete station: ' + err.message, true);
+        }
+    }
+
+    async function playRadio(index) {
+        try {
+            await Shell.post('/api/radio/play', { index: index });
+            setRadioState('Connecting to ' + radioStations[index].name + '…');
+            await loadRadioStations();
+        } catch (err) {
+            setRadioState('Could not start radio: ' + err.message, true);
+        }
+    }
+
+    async function stopRadio() {
+        try {
+            await Shell.post('/api/radio/stop');
+            await loadRadioStations();
+        } catch (err) {
+            setRadioState('Could not stop radio: ' + err.message, true);
+        }
     }
 
     async function getJSON(url) {
@@ -448,6 +634,15 @@
             ]);
             deviceInfo = results[0].info || {};
             var playback = results[1] || {};
+            if (document.getElementById('view-radio').classList.contains('active')) {
+                radioPlaying = playback.source === 'radio';
+                renderRadioStations(radioCurrent, radioPlaying);
+                setRadioState(radioPlaying
+                    ? 'Playing: ' + (playback.title || 'Internet radio')
+                    : playback.source
+                        ? 'Radio stopped. ' + playback.source + ' has the output.'
+                        : 'Radio stopped.');
+            }
             if (deviceInfo.device_name) {
                 field('device_name').placeholder = deviceInfo.device_name;
             }
@@ -478,6 +673,7 @@
         document.getElementById('view-title').textContent = TITLES[view];
         if (view === 'logs') connectLogs();
         else disconnectLogs();
+        if (view === 'radio') loadRadioStations();
         if (view === 'device') loadLedBrightness();
         try { history.replaceState(null, '', '#' + view); } catch (_) {}
         window.scrollTo(0, 0);

@@ -43,17 +43,13 @@ advertises a single fixed rate.
 TAS58xx boards default to 48 kHz for this reason, and because the driver's EQ coefficients
 are computed for 48 kHz. AirPlay's 44.1 kHz stream is resampled on the way out.
 
-## Build environments
+## Availability on this target
 
-| Environment | Board |
-| --- | --- |
-| `esp32s3-uac` | ESP32-S3 + PCM5102A |
-| `esparagus-audio-brick-dual-uac` | [Esparagus Audio Brick Dual](../boards/esparagus-audio-brick-dual-dac.md) |
-| `louder-esp32-s3-mini-uac` | [Louder-ESP32-Mini](../boards/louder-esp32.md#usb-audio) |
-
-USB audio is enabled by layering `config/sdkconfig.defaults.uac` onto a board's defaults. To
-add it to a [custom board](../boards/custom.md), put that file **last** in your
-`SDKCONFIG_DEFAULTS` chain so it can override the sample rate.
+USB Audio Class speaker mode is not enabled in the standard ESP32-S3 N16R8
+image. The `config/sdkconfig.defaults.uac` overlay is retained for compatible
+ESP32-S3 hardware with its USB OTG device pins connected; layer it after the
+common defaults, ESP32-S3 defaults and `airplay-s3` profile to enable the
+speaker mode.
 
 ## Device name
 
