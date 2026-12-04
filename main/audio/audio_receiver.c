@@ -337,8 +337,10 @@ void audio_receiver_set_format(const audio_format_t *format) {
   if (receiver.engine_v2_ready) {
     audio_engine_v2_set_format(&receiver.engine_v2, format);
   }
-  audio_output_set_source_rate(format->sample_rate);
+  // Claim the output first: whoever had it must have stopped setting its own
+  // rate before this one is applied.
   set_session_active(true);
+  audio_output_set_source_rate(format->sample_rate);
 }
 
 void audio_receiver_set_encryption(const audio_encrypt_t *encrypt) {

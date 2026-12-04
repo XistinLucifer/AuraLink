@@ -29,15 +29,21 @@
 #define RADIO_NVS_NAMESPACE        "airplay"
 #define RADIO_NVS_KEY_STATIONS     "radio_stations"
 #define RADIO_STORE_VERSION        1
-#define RADIO_PCM_RING_SECONDS     2
-#define RADIO_PCM_RING_FRAMES      (48000 * RADIO_PCM_RING_SECONDS)
+// A power of two, so the free-running 32-bit ring counters stay aligned when
+// they wrap. About 2.7 s at 48 kHz.
+#define RADIO_PCM_RING_FRAMES      (1U << 17)
 #define RADIO_HTTP_BUFFER_SIZE     4096
 #define RADIO_HTTP_TIMEOUT_MS      5000
 #define RADIO_RECONNECT_DELAY_MS   2000
 #define RADIO_DECODER_OUTPUT_SIZE  8192
 #define RADIO_DECODER_HOLD_SIZE    8192
 #define RADIO_ICY_METADATA_MAX     4080
-#define RADIO_TASK_STACK_SIZE      8192
+// TLS handshake and MP3 decoding both run on this stack.
+#define RADIO_TASK_STACK_SIZE      12288
+#define RADIO_MAX_REDIRECTS        5
+#define RADIO_MAX_READ_TIMEOUTS    2
+// Longer than a connect, TLS handshake or stalled read can block the task.
+#define RADIO_STOP_WAIT_MS         15000
 #define RADIO_STATION_STORAGE_MAX  3500
 
 static const char *TAG = RADIO_TAG;
@@ -103,9 +109,7 @@ static radio_station_t *s_stations;
 static size_t s_station_count;
 static SemaphoreHandle_t s_station_mutex;
 static SemaphoreHandle_t s_control_mutex;
-static SemaphoreHandle_t s_http_mutex;
 static TaskHandle_t s_stream_task;
-static esp_http_client_handle_t s_http_client;
 static radio_output_transition_fn s_output_transition;
 static int16_t *s_pcm_ring;
 static uint32_t s_ring_write_frames;
@@ -117,7 +121,7 @@ static size_t s_current_station;
 static portMUX_TYPE s_title_mux = portMUX_INITIALIZER_UNLOCKED;
 static char s_title[RADIO_STATION_NAME_MAX];
 
-static void radio_stop_locked(void);
+static esp_err_t radio_stop_locked(void);
 static bool station_valid(const radio_station_t *station);
 
 static esp_err_t save_stations(const radio_station_t *stations, size_t count) {
@@ -382,7 +386,7 @@ static void parse_metadata_title(uint8_t *metadata, size_t length,
     char quote = (*value == '\'' || *value == '"') ? *value++ : '\0';
     size_t out = 0;
     while (*value && out + 1 < sizeof(title)) {
-      if (quote && *value == quote) {
+      if (quote && *value == quote && (value[1] == ';' || value[1] == '\0')) {
         break;
       }
       if (!quote && *value == ';') {
@@ -437,7 +441,7 @@ static esp_err_t decode_audio(radio_stream_t *stream, const uint8_t *bytes,
       ESP_LOGW(TAG, "MP3 decode error: %d", (int)err);
       return ESP_FAIL;
     }
-    if (output.decoded_size > 0) {
+    if (output.decoded_size > 0 && !s_stop_requested) {
       esp_audio_simple_dec_info_t info = {0};
       if (esp_audio_simple_dec_get_info(stream->decoder, &info) ==
               ESP_AUDIO_ERR_OK &&
@@ -481,10 +485,7 @@ static esp_err_t decode_audio(radio_stream_t *stream, const uint8_t *bytes,
 
 static esp_err_t radio_http_event(esp_http_client_event_t *event) {
   radio_stream_t *stream = event->user_data;
-  if (!stream || s_stop_requested) {
-    return ESP_FAIL;
-  }
-  if (event->event_id == HTTP_EVENT_ON_HEADER && event->header_key &&
+  if (stream && event->event_id == HTTP_EVENT_ON_HEADER && event->header_key &&
       event->header_value &&
       strcasecmp(event->header_key, "icy-metaint") == 0) {
     char *end = NULL;
@@ -498,61 +499,116 @@ static esp_err_t radio_http_event(esp_http_client_event_t *event) {
     } else {
       ESP_LOGW(TAG, "Ignoring invalid icy-metaint header");
     }
-  } else if (event->event_id == HTTP_EVENT_ON_DATA && event->data &&
-             event->data_len > 0) {
-    if (esp_http_client_get_status_code(event->client) != 200) {
-      return ESP_OK;
+  }
+  return ESP_OK;
+}
+
+// Separate the ICY metadata blocks from the audio and decode the rest.
+static esp_err_t feed_stream(radio_stream_t *stream, const uint8_t *data,
+                             size_t length) {
+  size_t remaining = length;
+  while (remaining > 0 && !s_stop_requested) {
+    if (stream->metadata_interval == 0) {
+      if (decode_audio(stream, data, remaining) != ESP_OK) {
+        return ESP_FAIL;
+      }
+      break;
     }
-    const uint8_t *data = (const uint8_t *)event->data;
-    size_t remaining = (size_t)event->data_len;
-    while (remaining > 0 && !s_stop_requested) {
-      if (stream->metadata_interval == 0) {
-        if (decode_audio(stream, data, remaining) != ESP_OK) {
-          return ESP_FAIL;
-        }
-        break;
-      }
-      if (stream->audio_until_metadata > 0) {
-        size_t amount = remaining;
-        if (amount > stream->audio_until_metadata) {
-          amount = stream->audio_until_metadata;
-        }
-        if (decode_audio(stream, data, amount) != ESP_OK) {
-          return ESP_FAIL;
-        }
-        data += amount;
-        remaining -= amount;
-        stream->audio_until_metadata -= (uint32_t)amount;
-        continue;
-      }
-      if (stream->metadata_length_pending) {
-        stream->metadata_bytes_left = (size_t)*data++ * 16;
-        remaining--;
-        stream->metadata_used = 0;
-        stream->metadata_length_pending = false;
-        if (stream->metadata_bytes_left == 0) {
-          stream->audio_until_metadata = stream->metadata_interval;
-          stream->metadata_length_pending = true;
-        }
-        continue;
-      }
+    if (stream->audio_until_metadata > 0) {
       size_t amount = remaining;
-      if (amount > stream->metadata_bytes_left) {
-        amount = stream->metadata_bytes_left;
+      if (amount > stream->audio_until_metadata) {
+        amount = stream->audio_until_metadata;
       }
-      if (amount > 0) {
-        memcpy(stream->metadata + stream->metadata_used, data, amount);
-        stream->metadata_used += amount;
-        stream->metadata_bytes_left -= amount;
-        data += amount;
-        remaining -= amount;
+      if (decode_audio(stream, data, amount) != ESP_OK) {
+        return ESP_FAIL;
       }
+      data += amount;
+      remaining -= amount;
+      stream->audio_until_metadata -= (uint32_t)amount;
+      continue;
+    }
+    if (stream->metadata_length_pending) {
+      stream->metadata_bytes_left = (size_t)*data++ * 16;
+      remaining--;
+      stream->metadata_used = 0;
+      stream->metadata_length_pending = false;
       if (stream->metadata_bytes_left == 0) {
-        parse_metadata_title(stream->metadata, stream->metadata_used,
-                             stream->station.name);
         stream->audio_until_metadata = stream->metadata_interval;
         stream->metadata_length_pending = true;
       }
+      continue;
+    }
+    size_t amount = remaining;
+    if (amount > stream->metadata_bytes_left) {
+      amount = stream->metadata_bytes_left;
+    }
+    if (amount > 0) {
+      memcpy(stream->metadata + stream->metadata_used, data, amount);
+      stream->metadata_used += amount;
+      stream->metadata_bytes_left -= amount;
+      data += amount;
+      remaining -= amount;
+    }
+    if (stream->metadata_bytes_left == 0) {
+      parse_metadata_title(stream->metadata, stream->metadata_used,
+                           stream->station.name);
+      stream->audio_until_metadata = stream->metadata_interval;
+      stream->metadata_length_pending = true;
+    }
+  }
+  return ESP_OK;
+}
+
+// Connects, follows redirects and reads the stream until it ends or a stop is
+// requested. The client is only ever touched by this task:
+// esp_http_client_perform() ignores the event handler's return value, so it
+// cannot be used to stop an endless stream.
+static esp_err_t stream_once(radio_stream_t *stream,
+                             esp_http_client_handle_t client, uint8_t *buffer,
+                             int *status) {
+  for (int redirects = 0; !s_stop_requested; redirects++) {
+    // Only the final response's headers count.
+    stream->metadata_interval = 0;
+    stream->audio_until_metadata = 0;
+    stream->metadata_length_pending = false;
+
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err != ESP_OK) {
+      return err;
+    }
+    if (esp_http_client_fetch_headers(client) < 0) {
+      return ESP_ERR_HTTP_FETCH_HEADER;
+    }
+    *status = esp_http_client_get_status_code(client);
+    if (*status == 200) {
+      break;
+    }
+    const bool redirect = *status == 301 || *status == 302 || *status == 303 ||
+                          *status == 307 || *status == 308;
+    if (!redirect || redirects >= RADIO_MAX_REDIRECTS) {
+      return ESP_FAIL;
+    }
+    err = esp_http_client_set_redirection(client);
+    if (err != ESP_OK) {
+      return err;
+    }
+    esp_http_client_close(client);
+  }
+
+  int timeouts = 0;
+  while (!s_stop_requested) {
+    const int read = esp_http_client_read(client, (char *)buffer,
+                                          RADIO_HTTP_BUFFER_SIZE);
+    if (read == -ESP_ERR_HTTP_EAGAIN && ++timeouts < RADIO_MAX_READ_TIMEOUTS) {
+      continue;
+    }
+    if (read <= 0) {
+      return ESP_ERR_HTTP_CONNECTION_CLOSED;
+    }
+    timeouts = 0;
+    const esp_err_t err = feed_stream(stream, buffer, (size_t)read);
+    if (err != ESP_OK) {
+      return err;
     }
   }
   return ESP_OK;
@@ -588,9 +644,12 @@ static bool stream_context_alloc(radio_stream_t *stream) {
 
 static void radio_stream_task(void *arg) {
   radio_stream_t stream = {0};
+  uint8_t *http_data = NULL;
   stream.station = *(const radio_station_t *)arg;
   free(arg);
-  if (!stream_context_alloc(&stream)) {
+  http_data = heap_caps_malloc(RADIO_HTTP_BUFFER_SIZE,
+                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!http_data || !stream_context_alloc(&stream)) {
     ESP_LOGE(TAG, "Could not allocate stream decoder buffers");
     goto done;
   }
@@ -609,9 +668,6 @@ static void radio_stream_task(void *arg) {
   bool first_attempt = true;
   while (!s_stop_requested) {
     set_title(stream.station.name);
-    stream.metadata_interval = 0;
-    stream.audio_until_metadata = 0;
-    stream.metadata_length_pending = false;
     stream.metadata_used = 0;
     stream.input_hold_len = 0;
     stream.connected_reported = first_attempt;
@@ -630,7 +686,6 @@ static void radio_stream_task(void *arg) {
         .user_data = &stream,
         .timeout_ms = RADIO_HTTP_TIMEOUT_MS,
         .buffer_size = RADIO_HTTP_BUFFER_SIZE,
-        .disable_auto_redirect = false,
         .keep_alive_enable = true,
         .crt_bundle_attach = esp_crt_bundle_attach,
     };
@@ -642,15 +697,11 @@ static void radio_stream_task(void *arg) {
     }
     esp_http_client_set_header(client, "Icy-MetaData", "1");
     esp_http_client_set_header(client, "Accept", "*/*");
-    xSemaphoreTake(s_http_mutex, portMAX_DELAY);
-    s_http_client = client;
-    xSemaphoreGive(s_http_mutex);
-    esp_err_t err = esp_http_client_perform(client);
-    const int status = esp_http_client_get_status_code(client);
-    xSemaphoreTake(s_http_mutex, portMAX_DELAY);
-    s_http_client = NULL;
+    int status = 0;
+    const esp_err_t err = stream_once(&stream, client, http_data, &status);
     esp_http_client_cleanup(client);
-    xSemaphoreGive(s_http_mutex);
+    ESP_LOGI(TAG, "Stack never used: %u bytes",
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
 
     if (stream.connected_reported) {
       playback_events_emit(PLAYBACK_SOURCE_RADIO,
@@ -665,6 +716,7 @@ static void radio_stream_task(void *arg) {
 
 done:
   stream_context_free(&stream);
+  heap_caps_free(http_data);
   if (!s_stop_requested) {
     __atomic_store_n(&s_active, false, __ATOMIC_RELEASE);
     audio_output_set_source(NULL);
@@ -692,8 +744,7 @@ esp_err_t radio_init(radio_output_transition_fn output_transition) {
                                 MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   s_station_mutex = xSemaphoreCreateMutex();
   s_control_mutex = xSemaphoreCreateMutex();
-  s_http_mutex = xSemaphoreCreateMutex();
-  if (!s_stations || !s_station_mutex || !s_control_mutex || !s_http_mutex) {
+  if (!s_stations || !s_station_mutex || !s_control_mutex) {
     ESP_LOGE(TAG, "Could not allocate radio buffers or locks");
     return ESP_ERR_NO_MEM;
   }
@@ -759,15 +810,10 @@ esp_err_t radio_play(size_t index) {
   station = s_stations[index];
   xSemaphoreGive(s_station_mutex);
 
-  if (__atomic_load_n(&s_active, __ATOMIC_ACQUIRE)) {
-    radio_stop_locked();
-  }
-  for (int wait_ms = 0; s_stream_task && wait_ms < 3000; wait_ms += 10) {
-    vTaskDelay(pdMS_TO_TICKS(10));
-  }
-  if (s_stream_task) {
+  const esp_err_t stop_err = radio_stop_locked();
+  if (stop_err != ESP_OK) {
     xSemaphoreGive(s_control_mutex);
-    return ESP_ERR_TIMEOUT;
+    return stop_err;
   }
 
   if (!s_pcm_ring) {
@@ -839,23 +885,20 @@ void radio_stop(void) {
   xSemaphoreGive(s_control_mutex);
 }
 
-static void radio_stop_locked(void) {
+// Returns only once the stream task has gone, so that it cannot report
+// playback or change the sample rate after the output has been handed on.
+static esp_err_t radio_stop_locked(void) {
   const bool was_active = __atomic_load_n(&s_active, __ATOMIC_ACQUIRE);
   s_stop_requested = true;
   __atomic_store_n(&s_active, false, __ATOMIC_RELEASE);
-  if (s_http_mutex) {
-    xSemaphoreTake(s_http_mutex, portMAX_DELAY);
-    if (s_http_client) {
-      const esp_err_t err = esp_http_client_cancel_request(s_http_client);
-      if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-        ESP_LOGW(TAG, "Could not cancel radio request: %s",
-                 esp_err_to_name(err));
-      }
-    }
-    xSemaphoreGive(s_http_mutex);
-  }
   if (was_active) {
     audio_output_set_source(NULL);
+  }
+  for (int wait_ms = 0; s_stream_task && wait_ms < RADIO_STOP_WAIT_MS;
+       wait_ms += 10) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  if (was_active) {
     playback_events_clear(PLAYBACK_SOURCE_RADIO);
     if (s_output_transition) {
       const esp_err_t err = s_output_transition(false);
@@ -865,6 +908,11 @@ static void radio_stop_locked(void) {
       }
     }
   }
+  if (s_stream_task) {
+    ESP_LOGE(TAG, "Stream task did not stop in time");
+    return ESP_ERR_TIMEOUT;
+  }
+  return ESP_OK;
 }
 
 bool radio_is_active(void) {
