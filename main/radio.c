@@ -337,7 +337,7 @@ static size_t radio_read_pcm(int16_t *buffer, size_t frames) {
   return available;
 }
 
-static void set_title(const char *title) {
+static void set_title(const char *title, const char *station_name) {
   char clipped[RADIO_STATION_NAME_MAX];
   snprintf(clipped, sizeof(clipped), "%s", title);
   taskENTER_CRITICAL(&s_title_mux);
@@ -349,6 +349,8 @@ static void set_title(const char *title) {
   if (changed) {
     playback_event_data_t data = {0};
     snprintf(data.metadata.title, sizeof(data.metadata.title), "%s", clipped);
+    snprintf(data.metadata.album, sizeof(data.metadata.album), "%s",
+             station_name ? station_name : "");
     playback_events_emit(PLAYBACK_SOURCE_RADIO, PLAYBACK_EVENT_METADATA,
                          &data);
   }
@@ -408,7 +410,7 @@ static void parse_metadata_title(uint8_t *metadata, size_t length,
       memmove(title, title + start, strlen(title + start) + 1);
     }
   }
-  set_title(title[0] ? title : fallback);
+  set_title(title[0] ? title : fallback, fallback);
 }
 
 static esp_err_t decode_audio(radio_stream_t *stream, const uint8_t *bytes,
@@ -667,7 +669,7 @@ static void radio_stream_task(void *arg) {
 
   bool first_attempt = true;
   while (!s_stop_requested) {
-    set_title(stream.station.name);
+    set_title(stream.station.name, stream.station.name);
     stream.metadata_used = 0;
     stream.input_hold_len = 0;
     stream.connected_reported = first_attempt;
@@ -843,6 +845,8 @@ esp_err_t radio_play(size_t index) {
   playback_events_emit(PLAYBACK_SOURCE_RADIO, PLAYBACK_EVENT_CONNECTED, NULL);
   playback_event_data_t metadata = {0};
   snprintf(metadata.metadata.title, sizeof(metadata.metadata.title), "%s",
+           station.name);
+  snprintf(metadata.metadata.album, sizeof(metadata.metadata.album), "%s",
            station.name);
   playback_events_emit(PLAYBACK_SOURCE_RADIO, PLAYBACK_EVENT_METADATA,
                        &metadata);
