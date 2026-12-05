@@ -54,12 +54,6 @@ static void set_uint(hap_char_t *hc, uint32_t value) {
   hap_char_update_val(hc, &val);
 }
 
-static void set_bool(hap_char_t *hc, bool value) {
-  hap_val_t val = {0};
-  val.b = value;
-  hap_char_update_val(hc, &val);
-}
-
 static void set_string(hap_char_t *hc, const char *value) {
   hap_val_t val = {.s = (char *)value};
   // Fails, leaving the old string, if the value is not valid UTF-8.
@@ -221,7 +215,6 @@ esp_err_t hk_radio_add(hap_acc_t *accessory, const char *name,
   err |= hap_serv_add_char(tv, hap_char_uint8_create(CHAR_REMOTE_KEY, PW, 0));
 
   hap_serv_set_write_cb(tv, television_write);
-  hap_serv_set_write_cb(speaker, speaker_write);
   hap_serv_mark_primary(tv);
   if (hap_acc_add_serv(accessory, tv) != 0) {
     return ESP_FAIL;
