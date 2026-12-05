@@ -5,6 +5,7 @@
 #include "audio_receiver.h"
 #include "spiram_task.h"
 #include "display.h"
+#include "homekit_glue.h"
 #include "dns_server.h"
 #include "led.h"
 #include "hap.h"
@@ -504,6 +505,9 @@ void app_main(void) {
     ESP_LOGI(TAG, "Connect to 'AuraLink Setup' -> http://192.168.4.1");
   }
   log_dram("wifi");
+
+  // Before anything else touches mDNS: the server itself waits for an address.
+  homekit_glue_start();
 
   // Start services that work on any interface
 #ifdef CONFIG_SENDSPIN_ENABLE

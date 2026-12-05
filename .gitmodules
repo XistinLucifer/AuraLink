@@ -1,3 +1,6 @@
 [submodule "components/u8g2"]
 	path = components/u8g2
 	url = https://github.com/olikraus/u8g2.git
+[submodule "third_party/esp-homekit-sdk"]
+	path = third_party/esp-homekit-sdk
+	url = https://github.com/espressif/esp-homekit-sdk.git

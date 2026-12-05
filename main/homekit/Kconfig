@@ -1,0 +1,20 @@
+menu "Apple HomeKit"
+
+    config AURALINK_HOMEKIT
+        bool "Native HomeKit accessory server"
+        default y
+        help
+            Expose internet radio and status LED brightness to Apple Home.
+            Uses espressif/esp-homekit-sdk, whose license limits it to
+            Espressif products; see docs/features/homekit.md.
+
+    config AURALINK_HOMEKIT_LED
+        bool "Expose status LED brightness"
+        default y
+        depends on AURALINK_HOMEKIT
+        help
+            A Lightbulb service with Brightness only. HAP lists On as a
+            required characteristic of Lightbulb and it is deliberately left
+            out, so turn this off if a controller rejects the accessory.
+
+endmenu

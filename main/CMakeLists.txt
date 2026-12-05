@@ -49,6 +49,7 @@ set( SRC_FILES
     "playback_events.c"
     "radio.c"
     "dacp_client.c"
+    "homekit_glue.c"
 )
 
 # Select audio output implementation at compile time. audio_output_common.c
@@ -126,6 +127,7 @@ set( DEPS
     display
     audio-resampler
     spiffs_storage
+    homekit
 )
 
 # Bluetooth component only needed when A2DP is enabled
