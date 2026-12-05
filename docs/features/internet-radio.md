@@ -11,10 +11,10 @@ so `StreamTitle` updates appear in the web status and on the display. If a
 station has no current title, its station name is shown instead.
 
 Decoded MP3 audio is buffered in PSRAM and passed through the normal output
-path, including channel routing, EQ and the shared volume control. The output
+path, at a fixed unity-gain output level. The output
 sample rate follows the MP3 stream, with the same resampling support used by
 other sources.
 
-AirPlay and USB audio take priority over radio. Taking over stops the radio
+AirPlay takes priority over radio. Taking over stops the radio
 request; it does not resume automatically when the other source stops. If the
 stream ends or the connection drops, the receiver retries every two seconds.

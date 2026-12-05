@@ -3,19 +3,10 @@
 
 /**
  * @file audio_output_common.c
- * @brief Weak defaults for the optional half of the audio output API.
+ * @brief Shared audio-source selection and output timing helpers.
  *
- * Exactly one backend (audio_output.c, _spdif.c, _usb.c, ...) is compiled in,
- * chosen by Kconfig. Callers such as web_server.c and audio_timing.c reference
- * the full API unconditionally, so a backend that does not implement the
- * capability calls used to fail the link — which is why only the I2S build,
- * the one the CI matrix covers, kept working.
- *
- * The defaults below describe a backend with no channel routing and no
- * hardware completion cursor. A backend overrides one by defining it, the
- * same way boards override iot_board_*() in board_common.c. Only genuinely
- * optional entry points belong here: the core ones (init/start/write/...) are
- * deliberately left undefined so a backend missing them still fails loudly.
+ * AirPlay uses the active RTSP session's volume. Internet radio uses unity
+ * gain; its output level is fixed by the N16R8 product profile.
  */
 
 #include "audio_output.h"
@@ -48,13 +39,13 @@ size_t audio_output_read_source(int16_t *buffer, size_t samples) {
 }
 
 int32_t audio_output_get_source_volume_q15(void) {
-  if (playback_control_get_source() == PLAYBACK_SOURCE_RADIO) {
-    if (playback_control_is_muted()) {
-      return 0;
-    }
-    return (int32_t)(((int64_t)playback_control_get_level_percent() * 32768) /
-                     100);
+  if (playback_control_is_muted()) {
+    return 0;
   }
+  if (playback_control_get_source() == PLAYBACK_SOURCE_RADIO) {
+    return 32768;
+  }
+  // This reads the active RTSP connection's volume, not a device-wide value.
   return airplay_get_volume_q15();
 }
 

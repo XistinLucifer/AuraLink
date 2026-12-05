@@ -18,28 +18,6 @@
  */
 esp_err_t settings_init(void);
 
-/**
- * Get saved volume in dB, falling back to the built-in default
- * @param volume_db Output: volume in dB (0 = max, -30 = mute)
- * @return ESP_OK unless volume_db is NULL
- */
-esp_err_t settings_get_volume(float *volume_db);
-
-/**
- * Apply volume (updates cached value and DAC, does NOT write to NVS).
- * @param volume_db Volume in dB (0 = max, -30 = mute)
- */
-esp_err_t settings_set_volume(float volume_db);
-
-/**
- * Persist the current cached volume to NVS.
- *
- * Call at a pause or at the end of a session, not on every change: a volume
- * ramp is dozens of distinct levels and each one would be a flash write.
- * Does nothing if the level has not moved since the last persist.
- */
-esp_err_t settings_persist_volume(void);
-
 #ifdef CONFIG_BT_A2DP_ENABLE
 /**
  * Get saved Bluetooth volume (AVRC 0-127 scale).

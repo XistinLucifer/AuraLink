@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""Stage data/ into the directory the SPIFFS image is built from.
+"""Stage the web UI for SPIFFS and gzip HTML, CSS and JavaScript assets.
 
-The raw web UI is larger than the storage budget, so pages are stored gzipped
-and served with Content-Encoding: gzip by serve_spiffs_file() in
-main/network/web_server.c.
-Everything else is copied through untouched — the hybrid flow images are read
-straight off the filesystem by the DAC driver, which cannot decompress.
-
---exclude drops files the build has no driver for, so a board does not carry
-payload it can never read.
+The web server transparently serves the compressed files with
+Content-Encoding: gzip. Other assets are copied unchanged.
 """
 
 import argparse

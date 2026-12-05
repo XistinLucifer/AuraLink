@@ -121,8 +121,6 @@ static esp_err_t on_radio_output_transition(bool active) {
     }
     audio_output_start();
     playback_control_set_source(PLAYBACK_SOURCE_RADIO);
-    // Internet radio always starts at the top of the local -30..0 dB range.
-    playback_control_set_volume_db(0.0f);
     return ESP_OK;
   }
 

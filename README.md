@@ -12,12 +12,12 @@ The firmware is built with **ESP-IDF 6.1** by GitHub Actions. You can download a
   - Radio playback start/stop and station selection.
   - A Lightbulb accessory for status LED master On/Off and brightness.
   - Station names are synchronized from AuraLink's configured radio list.
-- **Web-based setup and management** for Wi-Fi, radio stations, audio volume, LED brightness, playback status, and live logs.
+- **Web-based setup and management** for Wi-Fi, radio stations, LED brightness, playback status, and live logs.
 - **SSD1306 OLED playback display** for track, artist, album, progress, and radio information.
 - **RGB status LED** with configurable brightness and status/audio-reactive behavior.
 - **Shared audio output** through the PCM5102A I²S DAC.
 
-The N16R8 product profile is intentionally streamlined. Optional firmware features such as Bluetooth Classic A2DP, USB Audio Class, Sendspin, W5500 Ethernet, software EQ, S/PDIF, alternate DAC/amplifier backends, and TFT/LVGL display support are not enabled in the standard build.
+This repository is dedicated to ESP32-S3 N16R8 firmware. It builds the supported Wi-Fi, AirPlay 2, internet-radio, PCM5102A I²S, SSD1306 OLED, RGB LED, and native HomeKit feature set.
 
 ## Hardware
 
@@ -87,9 +87,9 @@ The setup code and setup identifier are generated per device and stored in non-v
 - The **On** switch enables or disables all status, error, and RGB LED outputs together.
 - The **Brightness** slider adjusts LED brightness.
 
-The HomeKit radio accessory intentionally does **not** expose a TelevisionSpeaker service, volume slider, or mute control. Audio volume remains available through AuraLink's web interface and supported local controls.
+The HomeKit radio accessory intentionally does **not** expose a TelevisionSpeaker service, volume slider, or mute control. Audio volume is controlled by the active AirPlay sender on iPhone, iPad, or Mac.
 
-When internet radio starts, AuraLink sets the local output level to **0 dB**, the maximum of its current -30 dB to 0 dB range. This is a radio-start behavior, not a HomeKit volume control.
+Internet radio always uses a fixed **0 dB** output level. This is not a HomeKit volume control.
 
 ## Web interface
 
@@ -97,7 +97,6 @@ Open AuraLink's IP address in a browser after it joins your Wi-Fi network. The w
 
 - Wi-Fi setup and connection information.
 - Internet-radio station configuration and playback.
-- Local audio volume.
 - LED brightness.
 - Playback status and live logs.
 
@@ -148,7 +147,7 @@ The GitHub Actions workflow runs the HomeKit host tests before building the firm
 
 AirPlay and internet radio share the device's audio output path. When AirPlay takes over, active internet-radio playback is stopped. The radio does not automatically resume when the AirPlay session ends.
 
-Radio playback starts at the maximum local output level (0 dB). AirPlay playback continues to use AuraLink's normal volume behavior. HomeKit does not provide a volume or mute slider.
+Internet radio plays at a fixed 0 dB output level. AirPlay volume is session-specific: iPhone, iPad, and Mac volume controls are honored through the AirPlay 2 RTSP volume path and are not saved as a device-wide setting. HomeKit does not provide a volume or mute slider.
 
 ## Project structure and dependencies
 

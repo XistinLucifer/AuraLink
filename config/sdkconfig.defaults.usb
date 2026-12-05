@@ -1,6 +1,0 @@
-# USB Audio Class (UAC) device output: the board appears as a USB audio
-# source to whatever host it is plugged into. The ESP32-S3 has USB-OTG.
-# Layer after the N16R8 defaults, e.g.
-#   idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.usb" build
-
-CONFIG_AUDIO_OUTPUT_USB=y

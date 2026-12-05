@@ -14,7 +14,6 @@
 static const char *TAG = "settings";
 
 #define NVS_NAMESPACE  "airplay"
-#define NVS_KEY_VOLUME "volume_db"
 #ifdef CONFIG_BT_A2DP_ENABLE
 #define NVS_KEY_BT_VOLUME "bt_vol"
 #endif
@@ -44,13 +43,6 @@ static const char *TAG = "settings";
 #define MAX_WIFI_PASSWORD_LEN 64
 #define MAX_DEVICE_NAME_LEN   64
 
-// Cached values. Only ever used on a board that has never stored a volume,
-// so err quiet: an amplified board at half scale is startlingly loud, and a
-// sender that already agrees with the level we report never corrects it.
-static float g_volume_db = -24.0f; /* default: 20 % */
-static bool g_volume_loaded = false;
-static bool g_volume_dirty = false;
-
 #ifdef CONFIG_BT_A2DP_ENABLE
 static uint8_t g_bt_volume = 25; /* default: 20 % */
 static bool g_bt_volume_loaded = false;
@@ -65,18 +57,10 @@ static bool g_sendspin_enabled_configured;
 #endif
 
 esp_err_t settings_init(void) {
-  // Load volume on init
+  // Load persisted protocol settings
   nvs_handle_t nvs;
   esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs);
   if (err == ESP_OK) {
-    int32_t vol_fixed;
-    err = nvs_get_i32(nvs, NVS_KEY_VOLUME, &vol_fixed);
-    if (err == ESP_OK) {
-      g_volume_db = (float)vol_fixed / 100.0f;
-      g_volume_loaded = true;
-      ESP_LOGI(TAG, "Loaded volume: %.2f dB", g_volume_db);
-    }
-
     uint8_t airplay_v1;
     if (nvs_get_u8(nvs, NVS_KEY_AIRPLAY_V1, &airplay_v1) == ESP_OK) {
       g_airplay_v1 = airplay_v1 != 0;
@@ -102,63 +86,6 @@ esp_err_t settings_init(void) {
 #endif
 
   return ESP_OK;
-}
-
-esp_err_t settings_get_volume(float *volume_db) {
-  if (!volume_db) {
-    return ESP_ERR_INVALID_ARG;
-  }
-
-  /* Hand back the default rather than failing, so a board that has never
-   * stored a volume still applies one. Reporting not-found left every caller
-   * to skip the DAC write entirely, which left the amplifier at its own
-   * register default of full scale. */
-  *volume_db = g_volume_db;
-  return ESP_OK;
-}
-
-esp_err_t settings_set_volume(float volume_db) {
-  // Skip if unchanged
-  if (g_volume_loaded && volume_db == g_volume_db) {
-    return ESP_OK;
-  }
-
-  dac_set_volume(volume_db);
-
-  g_volume_db = volume_db;
-  g_volume_loaded = true;
-  g_volume_dirty = true;
-  return ESP_OK;
-}
-
-esp_err_t settings_persist_volume(void) {
-  if (!g_volume_loaded || !g_volume_dirty) {
-    return ESP_OK;
-  }
-
-  nvs_handle_t nvs;
-  esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs);
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "Failed to open NVS: %s", esp_err_to_name(err));
-    return err;
-  }
-
-  int32_t vol_fixed = (int32_t)(g_volume_db * 100.0f);
-  err = nvs_set_i32(nvs, NVS_KEY_VOLUME, vol_fixed);
-  if (err == ESP_OK) {
-    err = nvs_commit(nvs);
-  }
-
-  nvs_close(nvs);
-
-  if (err == ESP_OK) {
-    g_volume_dirty = false;
-    ESP_LOGI(TAG, "Persisted volume: %.2f dB", g_volume_db);
-  } else {
-    ESP_LOGE(TAG, "Failed to persist volume: %s", esp_err_to_name(err));
-  }
-
-  return err;
 }
 
 #ifdef CONFIG_BT_A2DP_ENABLE

@@ -1,27 +1,25 @@
 # Build environment
 
-This repository supports one target: an ESP32-S3 N16R8 with an external
-PCM5102A DAC and SSD1306 OLED.
+This repository supports one target: an ESP32-S3 N16R8 with a PCM5102A I²S DAC
+and SSD1306 OLED.
 
 | Environment | Chip | Flash | Configuration |
 | --- | --- | ---: | --- |
-| `esp32s3` | ESP32-S3 | 16 MB | Default target; I2S DAC, OLED, AirPlay 2 and Internet Radio |
+| `esp32s3` | ESP32-S3 | 16 MB | AirPlay 2, internet radio, I²S DAC, OLED and HomeKit |
 
-The GitHub Actions workflow builds this target with ESP-IDF 6.1. The default
-PlatformIO environment uses the same board defaults:
-
-```bash
-pio run -e esp32s3 -t build
-pio run -e esp32s3 -t upload
-pio run -e esp32s3 -t uploadfs
-```
-
-`uploadfs` writes the web interface to SPIFFS.
+GitHub Actions builds the firmware with ESP-IDF 6.1 and runs the HomeKit host
+tests before compiling the N16R8 image.
 
 ## ESP-IDF
 
-The board configuration is layered after the common defaults, followed by
-`config/sdkconfig.defaults.airplay-s3` for the N16R8 partition map and OLED:
+Clone the repository with submodules:
+
+```bash
+git clone --recurse-submodules https://github.com/XistinLucifer/AuraLink.git
+cd AuraLink
+```
+
+Build the N16R8 profile:
 
 ```bash
 idf.py set-target esp32s3
@@ -29,19 +27,10 @@ idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults
 ```
 
 The generated `sdkconfig` is a local build artifact. Delete it after changing
-defaults so ESP-IDF regenerates it from the current layers.
+the defaults so ESP-IDF regenerates it from the current configuration layers.
 
-## Optional ESP32-S3 overlays
+## Firmware image
 
-The repository retains optional output and audio-processing configurations:
-
-| Defaults file | Purpose |
-| --- | --- |
-| `config/sdkconfig.defaults.software-eq` | Enable software parametric EQ |
-| `config/sdkconfig.defaults.spdif` | Select the S/PDIF output backend |
-| `config/sdkconfig.defaults.usb` | Send audio to a USB host |
-| `config/sdkconfig.defaults.uac` | Enable USB Audio Class speaker mode |
-
-Append an overlay after the common, ESP32-S3 and `airplay-s3` defaults to enable
-it. USB speaker mode requires a USB OTG connection on the board. Bluetooth
-Classic is not available on the ESP32-S3 target.
+GitHub Actions also creates a merged factory image. Download the
+`AuraLink-ESP32S3-N16R8` artifact from the latest successful build and flash
+`AuraLink-ESP32S3-N16R8-factory.bin` at address `0x0`.
