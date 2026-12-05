@@ -10,7 +10,6 @@
 #include "esp_log.h"
 #include "homekit.h"
 #include "led.h"
-#include "playback_control.h"
 #include "radio.h"
 #include "settings.h"
 #include "wifi.h"
@@ -31,13 +30,6 @@ static esp_err_t station_name(size_t index, char *name, size_t size) {
   return err;
 }
 
-static void persist_volume(void) {
-  const esp_err_t err = settings_persist_volume();
-  if (err != ESP_OK) {
-    ESP_LOGW(TAG, "Could not save volume: %s", esp_err_to_name(err));
-  }
-}
-
 static const homekit_ops_t OPS = {
     .network_ready = wifi_is_connected,
     .station_count = radio_station_count,
@@ -46,13 +38,10 @@ static const homekit_ops_t OPS = {
     .stop = radio_stop,
     .is_active = radio_is_active,
     .current_station = radio_current_station,
-    .get_volume = playback_control_get_level_percent,
-    .set_volume = playback_control_set_volume_percent,
-    .persist_volume = persist_volume,
-    .is_muted = playback_control_is_muted,
-    .set_muted = playback_control_set_muted,
     .get_brightness = led_get_brightness,
     .set_brightness = led_set_brightness,
+    .get_led_enabled = led_get_enabled,
+    .set_led_enabled = led_set_enabled,
 };
 
 void homekit_glue_start(void) {
