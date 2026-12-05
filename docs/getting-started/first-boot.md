@@ -1,44 +1,40 @@
 # First boot
 
-On its first start the device has no WiFi credentials, so it brings up its own network and
-a captive portal for you to configure it.
+On its first start the device has no Wi-Fi credentials, so it creates its own
+network and a captive portal for setup.
 
-1. **Power the board** over USB-C.
-2. On a phone or laptop, join the WiFi network **`AuraLink Setup`**.
-3. A captive portal opens automatically. If it does not, browse to **`192.168.4.1`**.
-4. Give the speaker a name, for example "Kitchen Speaker".
-5. Select your home WiFi network and enter its password.
-6. The device restarts and joins your network.
-7. Open any music app, tap the AirPlay icon and pick your speaker.
+1. Power the ESP32-S3 N16R8 over USB-C.
+2. Join the **AuraLink Setup** Wi-Fi network from a phone or laptop.
+3. Open the captive portal, or browse to [http://192.168.4.1/](http://192.168.4.1/).
+4. Select your home Wi-Fi network and enter its password.
+5. Save the settings. AuraLink restarts and joins your network.
+6. Open an AirPlay-capable app and select AuraLink as the audio output.
 
-That's it. Settings are stored in NVS and survive reboots and firmware updates.
+Settings are stored in NVS and survive restarts and firmware updates.
 
-!!! tip "If the WiFi connection fails"
+!!! tip "If Wi-Fi setup fails"
 
-    After several failed attempts the device returns to setup mode automatically, so you
-    can rejoin `AuraLink Setup` and correct the credentials.
+    After repeated connection failures the device returns to setup mode.
+    Rejoin `AuraLink Setup` and correct the credentials.
 
-## The web interface
+## Web interface
 
-Once the device is on your network you can reach its web interface from a browser. Find
-its IP address in your router's list of connected clients, or via the serial monitor.
+Once AuraLink joins your network, open its IP address in a browser. The web
+interface provides:
 
-| Page | Purpose |
-| --- | --- |
-| `/` | Overview — now playing, volume, output, digital gain and USB-C supply; LED brightness, restart |
-| `/config` | Configuration — speaker name, AirPlay mode, Sendspin; output channel, amplifier wiring |
-| `/network` | Network — connection status, Wi-Fi setup, a speed test |
-| `/bq` | Per-section biquad EQ and crossovers, on TAS58xx boards or with the [software EQ](../features/software-eq.md) |
-| `/logs` | Live log viewer, full screen |
+- Device name and Wi-Fi configuration.
+- Internet-radio station management and play/stop controls.
+- Playback status, track metadata, and live logs.
+- LED brightness and display settings.
+- Device restart.
 
-Every page has the same frame: a tab for each page along the top, a strip under them with
-the connection, what is playing and the volume, and a **Logs** tab that opens a drawer
-over any page. Settings that only take effect on the next boot are
-collected in one banner with a **Restart now** button.
+AuraLink has no local audio-volume slider. During AirPlay playback, use the
+volume controls on the iPhone, iPad, or Mac sending the audio. Internet radio
+uses a fixed output level.
 
-Firmware updates are flashed over USB; see the [flashing guide](flashing.md).
+Firmware updates are flashed over USB. See the [flashing guide](flashing.md).
 
 ## Something not working?
 
-If the setup network never appears, the portal shows "file not found", or you get silence
-after connecting, see [Troubleshooting](../troubleshooting.md).
+If the setup network never appears, the portal shows "file not found", or
+playback is silent, see [Troubleshooting](../troubleshooting.md).

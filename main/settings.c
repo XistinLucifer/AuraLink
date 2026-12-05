@@ -57,7 +57,7 @@ static bool g_sendspin_enabled_configured;
 #endif
 
 esp_err_t settings_init(void) {
-  // Load volume on init
+  // Load persisted protocol settings
   nvs_handle_t nvs;
   esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs);
   if (err == ESP_OK) {

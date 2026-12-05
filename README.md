@@ -89,7 +89,7 @@ The setup code and setup identifier are generated per device and stored in non-v
 
 The HomeKit radio accessory intentionally does **not** expose a TelevisionSpeaker service, volume slider, or mute control. Audio volume is controlled by the active AirPlay sender on iPhone, iPad, or Mac.
 
-When internet radio starts, AuraLink sets the local output level to **0 dB**, the maximum of its current -30 dB to 0 dB range. This is a radio-start behavior, not a HomeKit volume control.
+Internet radio always uses a fixed **0 dB** output level. This is not a HomeKit volume control.
 
 ## Web interface
 

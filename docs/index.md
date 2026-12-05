@@ -89,7 +89,7 @@ and **SSD1306 OLED**. See the [board guide](boards/esp32s3-pcm5102a.md) for wiri
 - **OLED display** — station name and playback information
 - **WiFi** — network configuration through the web UI
 - **Web configuration** — set WiFi and device name from a browser
-- **48 kHz output** — optional 44.1 → 48 kHz conversion for DACs and S/PDIF receivers that need it
+- **48 kHz output** — optional 44.1 → 48 kHz resampling when a 48 kHz output is selected
 
 ### Limitations
 

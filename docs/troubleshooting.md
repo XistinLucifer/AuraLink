@@ -16,7 +16,7 @@ flowchart TD
     A1["Flashing or boot problem"]
     A2["SPIFFS was not flashed"]
     A3["Network or mDNS problem"]
-    A4["Wiring, power or volume"]
+    A4["Wiring, power or sender volume"]
 
     Q1 -->|no| A1
     Q1 -->|yes| Q2
@@ -91,8 +91,8 @@ Almost always wiring or power on an external DAC build.
    [the reference photo](getting-started/shopping-list.md#check-the-dac-board).
 3. **Verify the I2S pins** match [the defaults](boards/esp32s3-pcm5102a.md#default-i2s-pins)
    — BCK on GPIO11, DIN on GPIO12, LCK on GPIO13.
-4. **Check the volume.** Both the sender's volume and the device's own setting in the web
-   interface apply.
+4. **Check the sender's volume.** AuraLink has no local audio-volume control. AirPlay volume
+   follows the level selected on the iPhone, iPad, or Mac; internet radio uses a fixed output level.
 
 ### Sound from an iPhone but not from a Windows sender
 
@@ -129,19 +129,12 @@ Other things that help:
   It is off by default for this reason.
 - **Improve WiFi signal.** The receiver needs a consistent connection; a marginal signal
   produces exactly this symptom.
-- **Use Ethernet** if your board supports it — see [Ethernet](features/ethernet.md).
 
 ### Out of sync with a HomePod in multi-room
 
 Multi-room sync relies on PTP timing and is sensitive to network jitter. Sync quality also
 varies by sender: different iPhone models have shown different behaviour against the same
 receiver. There is no configuration that fully resolves this today.
-
-### Audio drops out when a display is connected
-
-On dual-core builds all display work must stay on core 0 so core 1 is free for audio. If
-you are building a custom display integration, see the LVGL task affinity notes in the
-[display component README](https://github.com/rbouteiller/airplay-esp32/blob/main/components/display/README.md).
 
 ## Discovery
 

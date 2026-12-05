@@ -1,209 +1,90 @@
 # Architecture
 
-## Signal flow
+AuraLink is a dedicated ESP32-S3 N16R8 network speaker firmware. Its audio
+sources are AirPlay 2 and internet radio; both use the PCM5102A I²S output.
 
-Audio reaches the board over the network or over Bluetooth, but from the I2S bus onward
-both sources share one path.
-
-```mermaid
-flowchart LR
-    iOS["iPhone / Mac<br/><small>AirPlay</small>"]
-    BT["Phone / Tablet<br/><small>Bluetooth A2DP</small>"]
-    ESP["ESP32"]
-    DAC["DAC<br/><small>PCM5102A or TAS58xx</small>"]
-    AMP["Amplifier<br/>+ Speakers"]
-
-    iOS -->|WiFi or Ethernet| ESP
-    BT -->|Bluetooth| ESP
-    ESP -->|I2S| DAC
-    DAC -->|Analog| AMP
-
-    classDef src stroke:#5c6bc0,stroke-width:2px
-    classDef out stroke:#26a69a,stroke-width:2px
-    class iOS,BT src
-    class DAC,AMP out
-```
-
-## Protocol stack
-
-An AirPlay 2 session is really three protocols running side by side. mDNS advertises the
-speaker, RTSP carries control, and PTP keeps clocks aligned. Only after HomeKit pairing
-completes does audio start flowing.
-
-```mermaid
-flowchart TD
-    SRC["AirPlay 2 source<br/><small>iPhone, iPad, Mac, Apple TV</small>"]
-
-    MDNS["mDNS<br/><small>discovery</small>"]
-    RTSP["RTSP<br/><small>control</small>"]
-    PTP["PTP<br/><small>timing</small>"]
-
-    HAP["HAP pairing<br/><small>transient</small>"]
-
-    ALAC["ALAC<br/><small>realtime, UDP</small>"]
-    AAC["AAC<br/><small>buffered, TCP</small>"]
-
-    BUF["Audio buffer<br/>+ timing sync"]
-    RS["Resampler<br/><small>optional</small>"]
-    OUT["I2S output<br/><small>44.1 or 48 kHz</small>"]
-
-    SRC --> MDNS & RTSP & PTP
-    MDNS & RTSP & PTP --> HAP
-    HAP --> ALAC & AAC
-    ALAC & AAC --> BUF
-    BUF --> RS --> OUT
-
-    classDef proto stroke:#ffb300,stroke-width:2px
-    classDef codec stroke:#ab47bc,stroke-width:2px
-    classDef stage stroke:#5c6bc0,stroke-width:2px
-    class MDNS,RTSP,PTP proto
-    class ALAC,AAC codec
-    class BUF,RS,OUT stage
-```
-
-## Audio pipeline
-
-`AudioReceiver` (RTSP) → decoder → `AudioBuffer` → `AudioOutput` (I2S, S/PDIF or USB).
-
-Two stream types run through it, and the difference between them is the single most
-important thing to understand when debugging audio problems.
-
-| Stream | Codec | Transport | Buffering | Timing threshold |
-| --- | --- | --- | --- | --- |
-| Buffered (AirPlay 2) | AAC | TCP | Deep jitter buffer | 10 ms |
-| Realtime (AirPlay 1) | ALAC | UDP | Almost none | 50 ms |
-
-Buffered streams tolerate a tight early/late threshold because the jitter buffer absorbs
-network variation. Realtime streams have almost nothing to absorb with, so the same tight
-threshold makes them drop out whenever the pipeline stalls — when metadata arrives, for
-instance. That is why the two have separate settings; see
-[AirPlay tuning](../features/airplay-tuning.md#early-and-late-timing-thresholds).
+## Audio signal flow
 
 ```mermaid
 flowchart LR
-    RX["AudioReceiver<br/><small>RTSP session</small>"]
-    DEC["Decoder<br/><small>ALAC / AAC</small>"]
-    TIME{"Timing<br/>check"}
-    BUF["AudioBuffer"]
-    OUT["AudioOutput<br/><small>I2S / SPDIF / USB</small>"]
-    HOLD["Hold<br/><small>output silence</small>"]
-    DROP["Drop frame"]
-
-    RX --> DEC --> TIME
-    TIME -->|on time| BUF --> OUT
-    TIME -->|too early| HOLD --> BUF
-    TIME -->|too late| DROP
-
-    classDef bad stroke:#e53935,stroke-width:2px
-    class DROP bad
+    APP["iPhone / iPad / Mac"] --> WIFI["Wi-Fi"]
+    WIFI --> AP["AirPlay 2 receiver"]
+    RADIO["HTTPS MP3 station"] --> MP3["Radio stream decoder"]
+    AP --> DECODE["Audio decode and buffering"]
+    MP3 --> DECODE
+    DECODE --> ARB["Audio source selection"]
+    ARB --> I2S["I²S output"]
+    I2S --> DAC["PCM5102A"]
+    DAC --> AMP["Amplifier and speakers"]
+    classDef source stroke:#5c6bc0,stroke-width:2px
+    class APP,RADIO source
 ```
 
-Every source takes the same three steps on its way to the I2S bus: the channel mode
-(stereo, mono sum, left or right), the [software EQ](../features/software-eq.md) when it
-is built in, and software volume on a DAC with no volume control of its own. AirPlay and
-Sendspin reach them through the playback task, USB audio and Bluetooth through
-`audio_output_write_pcm()`.
+AirPlay discovery uses mDNS. RTSP carries session control, including the
+sender's volume, and PTP provides clock synchronisation. AirPlay 2 buffered
+AAC and realtime ALAC streams use separate receive and timing paths.
 
-## I2S signals
+Internet radio retrieves HTTPS MP3 streams and extracts Icecast/Shoutcast
+metadata before decoding. Radio uses a fixed unity-gain output level. AirPlay
+volume is stored on the active RTSP connection and follows the volume chosen
+on the iPhone, iPad, or Mac. There is no device-wide audio-volume setting.
 
-| Signal | Function |
-| --- | --- |
-| BCK | Bit clock — 44100 × 16 × 2 = 1.41 MHz |
-| LCK | Word select — toggles at 44.1 kHz |
-| DIN | Serial audio data, 16-bit stereo |
+AirPlay takes priority when it starts: active radio playback is stopped and
+does not resume automatically when the AirPlay session ends.
 
-MCLK is not used by the PCM5102A, which generates it internally. It is still routed to
-GPIO8 by default, which is handy for driving another converter such as a WM8805
-I2S-to-S/PDIF bridge.
+## HomeKit
 
-## Runtime coexistence rules
+The native HomeKit server is independent of the AirPlay RTSP/HAP pairing
+implementation. It exposes two accessories:
 
-**AirPlay and Bluetooth are mutually exclusive.** A Bluetooth connection suspends AirPlay;
-disconnecting resumes it. While an AirPlay session is active the device stops being
-discoverable over Bluetooth, so a stray phone cannot interrupt playback.
+- **Radio**, with station selection and playback controls.
+- **Status LED**, with master On/Off and brightness.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Idle
-    Idle: Idle
-    Idle: discoverable over Bluetooth
-    AirPlay: AirPlay session
-    AirPlay: Bluetooth discovery off
-    Bluetooth: Bluetooth session
-    Bluetooth: AirPlay suspended
+The radio accessory intentionally has no speaker-volume or mute service.
+AirPlay volume remains controlled by the sender.
 
-    Idle --> AirPlay: AirPlay connects
-    AirPlay --> Idle: session ends
-    Idle --> Bluetooth: device pairs
-    Bluetooth --> Idle: device disconnects
-    AirPlay --> Bluetooth: Bluetooth connects<br/>(suspends AirPlay)
-```
+## Network and setup
 
-**Ethernet is preferred over WiFi at boot**, and both are hot-swappable at runtime. See
-[Ethernet](../features/ethernet.md) for the full failover behaviour.
+Wi-Fi starts in access-point mode when no credentials are stored. The
+`AuraLink Setup` captive portal serves the initial configuration page at
+`http://192.168.4.1/`. After joining the configured network, the web server
+provides radio-station management, device settings, playback status, and logs.
 
-**Display tasks run on core 0, audio tasks on core 1** on dual-core builds. Letting the
-LVGL task migrate to core 1 causes progressive audio buffer backpressure — latency climbs
-without recovering until the stream misaligns.
+## Display and indicators
+
+The standard build uses a 128×64 SSD1306 OLED over I²C and the ESP32-S3 RGB
+status LED on GPIO48. The display shows playback metadata and radio information.
+The HomeKit LED accessory controls the status, error, and RGB LED outputs
+together.
 
 ## Source layout
 
 ```text
 main/
-├── main.c                      # Entry point — NVS, WiFi, AirPlay services
-├── settings.c                  # NVS persistence
-├── audio/
-│   ├── audio_receiver.c        # RTSP session manager
-│   ├── audio_stream_buffered.c # AirPlay 2 AAC, deep jitter buffer
-│   ├── audio_stream_realtime.c # AirPlay 1 ALAC, low-latency UDP
-│   ├── audio_decoder.c         # ALAC and AAC decoders
-│   ├── audio_buffer.c          # Frame buffering
-│   ├── audio_timing.c          # PTP-based early/late frame handling
-│   ├── audio_resample.c        # 44.1 → 48 kHz conversion
-│   ├── audio_output*.c         # I2S, S/PDIF and USB backends
-│   ├── audio_eq.c              # Software EQ for DACs without a DSP
-│   └── a2dp_sink.c             # Bluetooth A2DP sink
-├── rtsp/                       # RTSP server, handlers, crypto, FairPlay
-├── hap/                        # HomeKit pairing — SRP, Ed25519
-├── plist/                      # Apple property list parsing
-├── network/                    # WiFi, Ethernet, mDNS, PTP, NTP, web server
-├── dacp_client.c               # DACP remote commands
-├── playback_control.c          # Unified playback abstraction
-└── buttons.c                   # Debounced button input
+├── main.c                  # Startup and audio-source arbitration
+├── radio.c                 # Internet-radio station and stream handling
+├── playback_control.c      # AirPlay transport commands and pause fallback
+├── playback_events.c       # Playback state and metadata events
+├── settings.c              # Wi-Fi, device, LED and protocol settings
+├── homekit/                # Native HomeKit accessories and state
+├── audio/                  # AirPlay receive, decode, timing and I²S output
+├── rtsp/                   # AirPlay RTSP server, session and volume handling
+├── hap/                    # AirPlay HAP pairing and crypto
+├── plist/                  # Apple property-list parsing
+└── network/                # Wi-Fi, mDNS, PTP, NTP and web server
 
 components/
-├── dac/                        # Abstract DAC API, Kconfig-selected
-├── dac_tas57xx/                # TAS5756/5754/5751 with hybrid flow DSP
-├── dac_tas58xx/                # TAS5825M with on-chip DSP and 15-band EQ
-├── display/                    # OLED (u8g2) and ST7789 (LVGL 9) drivers
-├── boards/                     # Per-board HAL — GPIOs, SPI bus, init
-├── spiffs_storage/             # SPIFFS mount
-├── audio-resampler/            # Sinc-based resampler
-└── board_utils/                # Board-level utilities
+├── boards/                 # ESP32-S3 board support and pin defaults
+├── dac/                    # DAC abstraction
+├── dac_pcm51xx/             # PCM51xx DAC driver component
+├── display/                # OLED driver and disabled-display stub
+├── homekit/                # Espressif HomeKit SDK submodule
+└── spiffs_storage/          # Web UI filesystem
 ```
 
-## Key components
+## Build profile
 
-| Module | Location | Purpose |
-| --- | --- | --- |
-| RTSP server | `main/rtsp/` | AirPlay control messages |
-| HAP pairing | `main/hap/` | Cryptographic device pairing |
-| Audio pipeline | `main/audio/` | Decoding, buffering, timing |
-| A2DP sink | `main/audio/` | Bluetooth audio receiver, ESP32 only |
-| PTP clock | `main/network/` | Synchronisation with the source |
-| WiFi | `main/network/` | AP+STA management, captive portal |
-| Ethernet | `main/network/` | W5500 SPI driver |
-| Web server | `main/network/` | Configuration interface |
-| DAC abstraction | `components/dac/` | Kconfig-selected DAC API |
-| Board support | `components/boards/` | Per-board HAL |
-| Display | `components/display/` | OLED or ST7789 TFT |
-| SPIFFS storage | `components/spiffs_storage/` | Filesystem mount |
-| Buttons | `main/buttons.c` | Debounced button input |
-
-## Conventions
-
-- **Kconfig drives board selection.** The DAC driver is chosen automatically via
-  `CONFIG_DAC_TAS57XX` or `CONFIG_DAC_TAS58XX`. Display, buttons, Bluetooth and Ethernet
-  are all Kconfig-gated and compile out entirely when disabled.
-- **Each component has its own `CMakeLists.txt`** with `idf_component_register()`.
-- **`u8g2` and `u8g2-hal-esp-idf` are git submodules** — always clone with `--recursive`.
+The repository builds one target: ESP32-S3 N16R8 with 16 MB flash, 8 MB PSRAM,
+PCM5102A I²S DAC, SSD1306 OLED, Wi-Fi, AirPlay 2, internet radio, and native
+HomeKit. Optional Bluetooth, USB audio, Ethernet, S/PDIF, alternate DAC,
+TFT/LVGL, and software-EQ implementations are not part of this firmware.

@@ -75,8 +75,6 @@ endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(AuraLink VERSION ${PROJECT_VER})
 
-include(cmake/fix_usb_device_uac_platformio.cmake)
-
 # AirPlay's HAP code (main/hap) and the HomeKit SDK both define hap_init().
 # Rename the SDK's, for the SDK and for the component that calls it.
 foreach(component esp_hap_core homekit)
@@ -87,29 +85,14 @@ foreach(component esp_hap_core homekit)
   endif()
 endforeach()
 
-# Build a SPIFFS image from data/ and flash it alongside the firmware.
-# Partition label "storage" matches partitions-16m.csv. Used by:
-#   - components/dac_tas57xx/ (HybridFlow DAC firmware)
-#   - components/display/     (ST7789 background image)
-# Flash firmware + SPIFFS together with: idf.py build flash
-#
-# data/ is staged through a script that gzips the pages first: raw, the web UI
-# alone overflows the 188 KB SPIFFS partition on a 4 MB board.
+# Build the web UI SPIFFS image from data/ and flash it with the firmware.
+# Partition label "storage" matches components/boards/partitions-16m.csv.
+# HTML, CSS and JavaScript are gzip-compressed during staging.
 set(spiffs_image_dir "${CMAKE_BINARY_DIR}/spiffs_image")
-set(spiffs_stage_args "")
-# Both DAC drivers keep their DSP images in hf/, so each build carries only the
-# family it can actually load.
-if(NOT CONFIG_DAC_TAS57XX)
-  list(APPEND spiffs_stage_args --exclude "hf/base-hf*.bin"
-       --exclude "hf/tas57xx_fw*.bin")
-endif()
-if(NOT CONFIG_DAC_TAS58XX)
-  list(APPEND spiffs_stage_args --exclude "hf/tas5825m_fw*.bin")
-endif()
 add_custom_target(
   spiffs_image_stage ALL
   COMMAND ${PYTHON} "${CMAKE_SOURCE_DIR}/scripts/gen_spiffs_image.py"
-          ${spiffs_stage_args} "${CMAKE_SOURCE_DIR}/data" "${spiffs_image_dir}"
+          "${CMAKE_SOURCE_DIR}/data" "${spiffs_image_dir}"
   VERBATIM)
 spiffs_create_partition_image(storage "${spiffs_image_dir}" FLASH_IN_PROJECT
                               DEPENDS spiffs_image_stage)
