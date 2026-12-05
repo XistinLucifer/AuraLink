@@ -144,8 +144,6 @@ static void execute(const hk_cmd_t *cmd) {
       err = s_ops.set_brightness(hk_brightness_to_raw(cmd->value));
     }
     break;
-  case HK_CMD_SYNC:
-    break;
   }
   if (err != ESP_OK) {
     // The read-back corrects what the controller was optimistically told,
