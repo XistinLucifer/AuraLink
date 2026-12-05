@@ -32,9 +32,10 @@
 #define RADIO_NVS_KEY_STATIONS     "radio_stations"
 #define RADIO_STORE_VERSION        1
 // A power of two, so the free-running 32-bit ring counters stay aligned when
-// they wrap. About 2.7 s at 48 kHz.
-#define RADIO_PCM_RING_FRAMES      (1U << 17)
-// Audio to collect before playing: about 1.5 s at 44.1 kHz.
+// they wrap. About 10.9 s at 48 kHz, 2 MB of PSRAM.
+#define RADIO_PCM_RING_FRAMES      (1U << 19)
+// Audio to collect before playing: about 5.5 s at 48 kHz. This is the cushion
+// against slow spells, as a live stream rarely gets far ahead afterwards.
 #define RADIO_PREBUFFER_FRAMES     (RADIO_PCM_RING_FRAMES / 2)
 #define RADIO_HTTP_BUFFER_SIZE     4096
 #define RADIO_HTTP_TIMEOUT_MS      5000
