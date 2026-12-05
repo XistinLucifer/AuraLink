@@ -48,3 +48,7 @@ esp_err_t led_set_brightness(uint8_t brightness);
  * Get current LED brightness (0–255).
  */
 uint8_t led_get_brightness(void);
+
+/** Enable or disable all status, error and RGB LED output. */
+esp_err_t led_set_enabled(bool enabled);
+bool led_get_enabled(void);
