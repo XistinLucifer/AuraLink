@@ -45,6 +45,18 @@ endif()
 # Add components directory
 set(EXTRA_COMPONENT_DIRS "${CMAKE_SOURCE_DIR}/components")
 
+# Native HomeKit: our component, and only the parts of esp-homekit-sdk (a
+# pinned submodule) that it needs.
+set(HOMEKIT_SDK_DIR
+    "${CMAKE_SOURCE_DIR}/third_party/esp-homekit-sdk/components/homekit")
+list(APPEND EXTRA_COMPONENT_DIRS
+     "${CMAKE_SOURCE_DIR}/main/homekit"
+     "${HOMEKIT_SDK_DIR}/esp_hap_core"
+     "${HOMEKIT_SDK_DIR}/esp_hap_platform"
+     "${HOMEKIT_SDK_DIR}/esp_hap_apple_profiles"
+     "${HOMEKIT_SDK_DIR}/hkdf-sha"
+     "${HOMEKIT_SDK_DIR}/mu_srp")
+
 include($ENV{IDF_PATH}/tools/cmake/version.cmake)
 if(IDF_VERSION_MAJOR LESS 6 OR (IDF_VERSION_MAJOR EQUAL 6 AND IDF_VERSION_MINOR LESS 1))
     message(FATAL_ERROR
@@ -64,6 +76,16 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(AuraLink VERSION ${PROJECT_VER})
 
 include(cmake/fix_usb_device_uac_platformio.cmake)
+
+# AirPlay's HAP code (main/hap) and the HomeKit SDK both define hap_init().
+# Rename the SDK's, for the SDK and for the component that calls it.
+foreach(component esp_hap_core homekit)
+  idf_component_get_property(lib ${component} COMPONENT_LIB)
+  get_target_property(type ${lib} TYPE)
+  if(NOT type STREQUAL "INTERFACE_LIBRARY")
+    target_compile_definitions(${lib} PRIVATE hap_init=homekit_sdk_hap_init)
+  endif()
+endforeach()
 
 # Build a SPIFFS image from data/ and flash it alongside the firmware.
 # Partition label "storage" matches partitions-16m.csv. Used by:
