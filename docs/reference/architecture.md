@@ -166,7 +166,7 @@ main/
 ├── rtsp/                       # RTSP server, handlers, crypto, FairPlay
 ├── hap/                        # HomeKit pairing — SRP, Ed25519
 ├── plist/                      # Apple property list parsing
-├── network/                    # WiFi, Ethernet, mDNS, PTP, NTP, web server, OTA
+├── network/                    # WiFi, Ethernet, mDNS, PTP, NTP, web server
 ├── dacp_client.c               # DACP remote commands
 ├── playback_control.c          # Unified playback abstraction
 └── buttons.c                   # Debounced button input

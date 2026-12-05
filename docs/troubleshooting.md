@@ -105,8 +105,8 @@ Note that Apple Music on Windows is not supported as a sender.
 
 ### Silence after pause and resume
 
-Fixed in recent firmware. If you are on an older build, update — see
-[OTA updates](reference/ota.md).
+Fixed in recent firmware. If you are on an older build, update — see the
+[flashing guide](getting-started/flashing.md).
 
 ## Playback quality
 

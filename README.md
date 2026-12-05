@@ -47,8 +47,8 @@ wiring; do not connect the DAC's analog outputs to the ESP32.
    address `0x0`.
 
 The workflow checks out the OLED graphics submodule and builds with ESP-IDF
-6.1 for the ESP32-S3 target. The N16 profile uses the 16 MB partition map with
-dual OTA slots. No firmware build is required on the local machine.
+6.1 for the ESP32-S3 target. The N16 profile uses the 16 MB partition map with a
+single app partition; update by flashing a new build over USB. No firmware build is required on the local machine.
 
 ## Initial setup
 

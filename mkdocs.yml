@@ -118,7 +118,6 @@ nav:
   - Reference:
       - Build environments: reference/build-environments.md
       - SPIFFS filesystem: reference/spiffs.md
-      - OTA updates: reference/ota.md
       - Architecture: reference/architecture.md
   - Troubleshooting: troubleshooting.md
   - Contributing: contributing.md

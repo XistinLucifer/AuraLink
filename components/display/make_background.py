@@ -99,7 +99,7 @@ def convert(source_path, brightness):
     print()
     print("Next steps:")
     print("  Flash SPIFFS:  idf.py build && idf.py flash")
-    print("  Or upload OTA: curl -X POST \"http://<device-ip>/api/fs/upload?path=/spiffs/bg/background.bin\" \\")
+    print("  Or upload over WiFi: curl -X POST \"http://<device-ip>/api/fs/upload?path=/spiffs/bg/background.bin\" \\")
     print(f"                      --data-binary @{OUTPUT_PATH}")
 
 

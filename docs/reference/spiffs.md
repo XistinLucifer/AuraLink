@@ -86,7 +86,7 @@ idf.py -p /dev/ttyUSB0 flash
 ```
 
 **Upgrading from a build without the storage partition** must be done over serial. The
-partition table itself changes, and OTA cannot rewrite it.
+partition table itself changes.
 
 Once the partition exists you can update individual files over WiFi with the API below, or
 re-flash the whole image over serial.

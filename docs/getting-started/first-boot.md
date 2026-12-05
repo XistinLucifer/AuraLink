@@ -25,7 +25,7 @@ its IP address in your router's list of connected clients, or via the serial mon
 
 | Page | Purpose |
 | --- | --- |
-| `/` | Overview — now playing, volume, output, digital gain and USB-C supply; firmware update, LED brightness, restart |
+| `/` | Overview — now playing, volume, output, digital gain and USB-C supply; LED brightness, restart |
 | `/config` | Configuration — speaker name, AirPlay mode, Sendspin; output channel, amplifier wiring |
 | `/network` | Network — connection status, Wi-Fi setup, a speed test |
 | `/bq` | Per-section biquad EQ and crossovers, on TAS58xx boards or with the [software EQ](../features/software-eq.md) |
@@ -36,8 +36,7 @@ the connection, what is playing and the volume, and a **Logs** tab that opens a 
 over any page. Settings that only take effect on the next boot are
 collected in one banner with a **Restart now** button.
 
-The same interface is used for [OTA firmware updates](../reference/ota.md), so USB is only
-needed for the very first flash.
+Firmware updates are flashed over USB; see the [flashing guide](flashing.md).
 
 ## Something not working?
 

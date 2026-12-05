@@ -25,7 +25,6 @@
 #include "led.h"
 #include "wifi.h"
 #include "ethernet.h"
-#include "ota.h"
 #include "log_stream.h"
 #include "rtsp_server.h"
 #include "playback_events.h"
@@ -1490,32 +1489,6 @@ static esp_err_t airplay_mode_post_handler(httpd_req_t *req) {
   free(json_str);
   cJSON_Delete(json);
   cJSON_Delete(response);
-  return ESP_OK;
-}
-
-static esp_err_t ota_update_handler(httpd_req_t *req) {
-  if (req->content_len == 0) {
-    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No firmware uploaded");
-    return ESP_FAIL;
-  }
-
-  // Stop AirPlay to free resources during OTA
-  ESP_LOGI(TAG, "Stopping AirPlay for OTA update");
-  rtsp_server_stop();
-
-  esp_err_t err = ota_start_from_http(req);
-
-  if (err != ESP_OK) {
-    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
-                        esp_err_to_name(err));
-    return ESP_FAIL;
-  }
-
-  // Send response before restarting
-  httpd_resp_sendstr(req, "Firmware update complete, rebooting now!\n");
-  vTaskDelay(pdMS_TO_TICKS(500));
-  esp_restart();
-
   return ESP_OK;
 }
 
@@ -3455,7 +3428,7 @@ esp_err_t web_server_start(uint16_t port) {
   // Slots are allocated up front and httpd_register_uri_handler failures are
   // unchecked, so an undercount silently drops whatever registers last, which
   // is log_stream's /ws/logs. Keep these in step with the handlers below.
-  config.max_uri_handlers = 47; // 41 here + /ws/logs, plus 5 spare
+  config.max_uri_handlers = 46; // 40 here + /ws/logs, plus 5 spare
 #ifdef CONFIG_SENDSPIN_ENABLE
   config.max_uri_handlers += 5; // /sendspin + mode get/post + unpair + reset
   // The Sendspin server holds its WebSocket open for as long as the speaker
@@ -3679,11 +3652,6 @@ esp_err_t web_server_start(uint16_t port) {
                                        .method = HTTP_POST,
                                        .handler = airplay_mode_post_handler};
   register_uri(&airplay_mode_post_uri);
-
-  httpd_uri_t ota_uri = {.uri = "/api/ota/update",
-                         .method = HTTP_POST,
-                         .handler = ota_update_handler};
-  register_uri(&ota_uri);
 
   httpd_uri_t metadata_uri = {.uri = "/api/metadata",
                               .method = HTTP_POST,

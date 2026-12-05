@@ -193,7 +193,7 @@ static void sendspin_pake_reset(void);
 
 /* Long enough to outlast a housekeeping tick stuck on a slow socket, short
  * enough that a wedged session cannot hold the whole HTTP surface hostage --
- * the httpd task serves the web UI and OTA as well. */
+ * the httpd task serves the web UI as well. */
 #define SENDSPIN_LOCK_WAIT_MS 2000
 
 static bool sendspin_lock(void) {

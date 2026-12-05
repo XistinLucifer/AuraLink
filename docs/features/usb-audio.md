@@ -72,4 +72,3 @@ a composite function.
   host if the guess is ever wrong.
 - **No USB console.** TinyUSB claims the USB PHY, so USB-Serial-JTAG cannot also act as a
   console. Logs stay on UART0, and you must hold BOOT while resetting to reflash over USB.
-  [OTA updates](../reference/ota.md) avoid the problem entirely.

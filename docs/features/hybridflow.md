@@ -151,8 +151,8 @@ and re-flash SPIFFS with `pio run -e <env> -t uploadfs` if it is empty.
 **The page loads but every control is disabled.** The part has no usable miniDSP, or the
 flow failed verification. The boot log reports both.
 
-**A tuning stopped matching after a firmware update.** SPIFFS is not touched by an OTA app
-update, so the old `.cfg` is still there. If the flow image changed, the driver falls back
+**A tuning stopped matching after a firmware update.** If only the app was flashed, SPIFFS was not
+touched, so the old `.cfg` is still there. If the flow image changed, the driver falls back
 to reading the tuning out of the flow itself and logs a warning.
 
 ## Related

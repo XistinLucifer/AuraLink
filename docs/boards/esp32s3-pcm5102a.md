@@ -50,5 +50,5 @@ idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults
 idf.py -p /dev/ttyUSB0 flash
 ```
 
-The N16 profile uses the 16 MB partition map with dual OTA slots. See the
+The N16 profile uses the 16 MB partition map with a single app partition. See the
 [flashing guide](../getting-started/flashing.md) for initial setup.

@@ -13,7 +13,6 @@
  * Provides:
  * - WiFi configuration
  * - Device name configuration
- * - OTA update
  */
 
 /**

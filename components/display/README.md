@@ -131,7 +131,7 @@ not fit alongside the web UI in a 4 MB layout, and `data/bg/` is gitignored.
 idf.py flash   # flashes firmware + SPIFFS image in one step
 ```
 
-**Option B — OTA upload (WiFi, no USB needed after first flash):**
+**Option B — upload the file over WiFi:**
 ```bash
 curl -X POST "http://<device-ip>/api/fs/upload?path=/spiffs/bg/background.bin" \
      --data-binary @data/bg/background.bin

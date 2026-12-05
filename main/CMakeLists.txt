@@ -42,7 +42,6 @@ set( SRC_FILES
     "network/ntp_clock.c"
     "network/socket_utils.c"
     "network/web_server.c"
-    "network/ota.c"
     "network/dns_server.c"
     "network/log_stream.c"
     "led.c"
@@ -125,7 +124,7 @@ set( DEPS
     esp_http_server
     esp_http_client
     esp_audio_codec
-    app_update
+    esp_app_format
     cjson
     mbedtls
     esp_driver_ledc
