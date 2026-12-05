@@ -29,14 +29,10 @@ typedef struct {
   bool (*is_active)(void);
   size_t (*current_station)(void);
 
-  int (*get_volume)(void); // 0..100, mute ignored
-  void (*set_volume)(int percent);
-  void (*persist_volume)(void);
-  bool (*is_muted)(void);
-  void (*set_muted)(bool muted);
-
   uint8_t (*get_brightness)(void); // 0..255
   esp_err_t (*set_brightness)(uint8_t brightness);
+  bool (*get_led_enabled)(void);
+  esp_err_t (*set_led_enabled)(bool enabled);
 } homekit_ops_t;
 
 typedef struct {

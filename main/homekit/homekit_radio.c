@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 airplay-esp32 contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Internet radio as a HomeKit Television: one InputSource per station slot and
-// a linked TelevisionSpeaker for volume.
+// Internet radio as a HomeKit Television: one InputSource per station slot.
 //
 // All HOMEKIT_MAX_STATIONS inputs exist from the start. Unused ones are marked
 // not configured and hidden, so editing the station list only changes values
@@ -16,7 +15,6 @@
 // HAP type UUIDs, short form. The SDK keeps the pointers.
 #define SERV_TELEVISION         "D8"
 #define SERV_INPUT_SOURCE       "D9"
-#define SERV_TELEVISION_SPEAKER "113"
 #define CHAR_NAME               "23"
 #define CHAR_ACTIVE             "B0"
 #define CHAR_ACTIVE_IDENTIFIER  "E7"
@@ -27,14 +25,9 @@
 #define CHAR_IS_CONFIGURED      "D6"
 #define CHAR_VISIBILITY         "135"
 #define CHAR_IDENTIFIER         "E6"
-#define CHAR_MUTE               "11A"
-#define CHAR_VOLUME             "119"
-#define CHAR_VOLUME_CONTROL     "E9"
-#define CHAR_VOLUME_SELECTOR    "EA"
 
 #define REMOTE_KEY_PLAY_PAUSE   11
 #define INPUT_SOURCE_TUNER      2
-#define VOLUME_CONTROL_ABSOLUTE 3
 
 #define PR (HAP_CHAR_PERM_PR)
 #define EV (HAP_CHAR_PERM_PR | HAP_CHAR_PERM_EV)
@@ -50,9 +43,6 @@ typedef struct {
 
 static hap_char_t *s_active;
 static hap_char_t *s_identifier;
-static hap_char_t *s_speaker_active;
-static hap_char_t *s_mute;
-static hap_char_t *s_volume;
 static input_t s_inputs[HOMEKIT_MAX_STATIONS];
 
 static bool is_type(hap_char_t *hc, const char *uuid) {
@@ -61,12 +51,6 @@ static bool is_type(hap_char_t *hc, const char *uuid) {
 
 static void set_uint(hap_char_t *hc, uint32_t value) {
   hap_val_t val = {.u = value};
-  hap_char_update_val(hc, &val);
-}
-
-static void set_bool(hap_char_t *hc, bool value) {
-  hap_val_t val = {0};
-  val.b = value;
   hap_char_update_val(hc, &val);
 }
 
@@ -150,31 +134,6 @@ static int television_write(hap_write_data_t write_data[], int count,
   return result == HAP_SUCCESS ? HAP_SUCCESS : HAP_FAIL;
 }
 
-static int speaker_write(hap_write_data_t write_data[], int count,
-                         void *serv_priv, void *write_priv) {
-  (void)serv_priv;
-  (void)write_priv;
-  int result = HAP_SUCCESS;
-  for (int i = 0; i < count; i++) {
-    hap_write_data_t *write = &write_data[i];
-    bool queued = true;
-    if (is_type(write->hc, CHAR_VOLUME)) {
-      queued = hk_post(HK_CMD_VOLUME, hk_clamp_percent((int)write->val.u));
-    } else if (is_type(write->hc, CHAR_VOLUME_SELECTOR)) {
-      // 0 is up, 1 is down.
-      queued = hk_post(HK_CMD_VOLUME_STEP,
-                       write->val.u == 0 ? HK_VOLUME_STEP : -HK_VOLUME_STEP);
-    } else if (is_type(write->hc, CHAR_MUTE)) {
-      queued = hk_post(HK_CMD_MUTE, write->val.b);
-    } else {
-      // Active is not ours to change: it follows the radio.
-      queued = hk_post(HK_CMD_SYNC, 0);
-    }
-    result |= finish_write(write, queued);
-  }
-  return result == HAP_SUCCESS ? HAP_SUCCESS : HAP_FAIL;
-}
-
 // Station names may be renamed by the user in the Home app.
 static int input_write(hap_write_data_t write_data[], int count,
                        void *serv_priv, void *write_priv) {
@@ -235,8 +194,7 @@ static hap_serv_t *input_create(size_t index, const hk_stations_t *stations) {
 esp_err_t hk_radio_add(hap_acc_t *accessory, const char *name,
                        const hk_state_t *state, const hk_stations_t *stations) {
   hap_serv_t *tv = hap_serv_create(SERV_TELEVISION);
-  hap_serv_t *speaker = hap_serv_create(SERV_TELEVISION_SPEAKER);
-  if (!tv || !speaker) {
+  if (!tv) {
     return ESP_ERR_NO_MEM;
   }
 
@@ -256,32 +214,9 @@ esp_err_t hk_radio_add(hap_acc_t *accessory, const char *name,
       hap_serv_add_char(tv, hap_char_uint8_create(CHAR_SLEEP_DISCOVERY, EV, 1));
   err |= hap_serv_add_char(tv, hap_char_uint8_create(CHAR_REMOTE_KEY, PW, 0));
 
-  s_speaker_active = hap_char_uint8_create(CHAR_ACTIVE, RW, state->active);
-  s_mute = hap_char_bool_create(CHAR_MUTE, RW, state->muted);
-  s_volume = hap_char_uint8_create(CHAR_VOLUME, RW, (uint8_t)state->volume);
-  hap_char_int_set_constraints(s_volume, 0, 100, 1);
-  hap_char_add_unit(s_volume, HAP_CHAR_UNIT_PERCENTAGE);
-
-  err |= hap_serv_add_char(
-      speaker, hap_char_string_create(CHAR_NAME, PR, "Radio Volume"));
-  err |= hap_serv_add_char(speaker, s_mute);
-  err |= hap_serv_add_char(speaker, s_speaker_active);
-  err |= hap_serv_add_char(
-      speaker,
-      hap_char_uint8_create(CHAR_VOLUME_CONTROL, EV, VOLUME_CONTROL_ABSOLUTE));
-  err |= hap_serv_add_char(speaker,
-                           hap_char_uint8_create(CHAR_VOLUME_SELECTOR, PW, 0));
-  err |= hap_serv_add_char(speaker, s_volume);
-  if (err) {
-    return ESP_ERR_NO_MEM;
-  }
-
   hap_serv_set_write_cb(tv, television_write);
-  hap_serv_set_write_cb(speaker, speaker_write);
   hap_serv_mark_primary(tv);
-  if (hap_acc_add_serv(accessory, tv) != 0 ||
-      hap_acc_add_serv(accessory, speaker) != 0 ||
-      hap_serv_link_serv(tv, speaker) != 0) {
+  if (hap_acc_add_serv(accessory, tv) != 0) {
     return ESP_FAIL;
   }
 
@@ -298,9 +233,6 @@ esp_err_t hk_radio_add(hap_acc_t *accessory, const char *name,
 void hk_radio_update(const hk_state_t *state) {
   set_uint(s_active, state->active);
   set_uint(s_identifier, state->identifier);
-  set_uint(s_speaker_active, state->active);
-  set_uint(s_volume, (uint32_t)state->volume);
-  set_bool(s_mute, state->muted);
 }
 
 void hk_radio_update_stations(const hk_stations_t *stations) {

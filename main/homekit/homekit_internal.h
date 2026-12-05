@@ -11,11 +11,8 @@ typedef enum {
   HK_CMD_PLAY, // value: station index
   HK_CMD_STOP,
   HK_CMD_TOGGLE, // value: station index to play if stopped
-  HK_CMD_VOLUME, // value: 0..100
-  HK_CMD_VOLUME_STEP,
-  HK_CMD_MUTE,       // value: bool
   HK_CMD_BRIGHTNESS, // value: 0..100
-  HK_CMD_SYNC,       // republish firmware state
+  HK_CMD_LED_ON,     // value: bool
 } hk_cmd_type_t;
 
 typedef struct {
@@ -27,9 +24,8 @@ typedef struct {
 typedef struct {
   bool active;
   uint32_t identifier; // selected InputSource, 1-based
-  int volume;
-  bool muted;
   int brightness; // percent
+  bool led_on;
 } hk_state_t;
 
 // homekit_state.c

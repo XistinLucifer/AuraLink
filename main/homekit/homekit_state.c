@@ -25,7 +25,6 @@
 
 #define QUEUE_LENGTH     16
 #define POLL_MS          500
-#define PERSIST_DELAY_MS 3000
 #define MEMORY_LOG_MS    60000
 
 static const char *TAG = "homekit";
@@ -100,9 +99,8 @@ static void read_state(hk_state_t *state) {
   }
   hk_select_identifier(selected);
   state->identifier = selected;
-  state->volume = hk_clamp_percent(s_ops.get_volume());
-  state->muted = s_ops.is_muted();
   state->brightness = hk_brightness_to_percent(s_ops.get_brightness());
+  state->led_on = s_ops.get_led_enabled();
 }
 
 void hk_state_read(hk_state_t *state, hk_stations_t *stations) {
@@ -137,25 +135,14 @@ static void execute(const hk_cmd_t *cmd) {
   case HK_CMD_STOP:
     s_ops.stop();
     break;
-  case HK_CMD_VOLUME:
-    s_ops.set_volume(cmd->value);
-    break;
-  case HK_CMD_VOLUME_STEP:
-    s_ops.set_volume(hk_clamp_percent(s_ops.get_volume() + cmd->value));
-    break;
-  case HK_CMD_MUTE:
-    // Muting is shared with the other sources; only touch it for the radio.
-    if (s_ops.is_active()) {
-      s_ops.set_muted(cmd->value != 0);
-    }
+  case HK_CMD_LED_ON:
+    err = s_ops.set_led_enabled(cmd->value != 0);
     break;
   case HK_CMD_BRIGHTNESS:
     // Do not rewrite NVS for a value that already shows as this percentage.
     if (hk_brightness_to_percent(s_ops.get_brightness()) != cmd->value) {
       err = s_ops.set_brightness(hk_brightness_to_raw(cmd->value));
     }
-    break;
-  case HK_CMD_SYNC:
     break;
   }
   if (err != ESP_OK) {
@@ -229,8 +216,6 @@ void hk_state_run(void) {
   hk_state_t published = {0};
   uint32_t published_hash = s_stations->hash;
   bool force = true;
-  bool volume_dirty = false;
-  TickType_t volume_tick = 0;
   TickType_t memory_tick = xTaskGetTickCount();
 
   for (;;) {
@@ -239,25 +224,14 @@ void hk_state_run(void) {
       do {
         // A dragged slider queues many values; only the newest matters.
         hk_cmd_t next;
-        if ((cmd.type == HK_CMD_VOLUME || cmd.type == HK_CMD_BRIGHTNESS) &&
+        if ((cmd.type == HK_CMD_BRIGHTNESS) &&
             xQueuePeek(s_queue, &next, 0) == pdTRUE && next.type == cmd.type) {
           force = true;
           continue;
         }
         execute(&cmd);
         force = true;
-        if (cmd.type == HK_CMD_VOLUME || cmd.type == HK_CMD_VOLUME_STEP) {
-          volume_dirty = true;
-          volume_tick = xTaskGetTickCount();
-        }
       } while (xQueueReceive(s_queue, &cmd, 0) == pdTRUE);
-    }
-
-    // NVS writes wait until the slider has settled.
-    if (volume_dirty &&
-        xTaskGetTickCount() - volume_tick >= pdMS_TO_TICKS(PERSIST_DELAY_MS)) {
-      s_ops.persist_volume();
-      volume_dirty = false;
     }
 
     const uint32_t generation =
