@@ -15,6 +15,10 @@ path, at a fixed unity-gain output level. The output
 sample rate follows the MP3 stream, with the same resampling support used by
 other sources.
 
+Playback starts once about 1.5 seconds of audio is buffered. If the buffer runs
+dry, the receiver logs `Buffer underrun; rebuffering` and refills it before
+playing again.
+
 AirPlay takes priority over radio. Taking over stops the radio
 request; it does not resume automatically when the other source stops. If the
 stream ends or the connection drops, the receiver retries every two seconds.

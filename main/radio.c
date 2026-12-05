@@ -32,6 +32,8 @@
 // A power of two, so the free-running 32-bit ring counters stay aligned when
 // they wrap. About 2.7 s at 48 kHz.
 #define RADIO_PCM_RING_FRAMES      (1U << 17)
+// Audio to collect before playing: about 1.5 s at 44.1 kHz.
+#define RADIO_PREBUFFER_FRAMES     (RADIO_PCM_RING_FRAMES / 2)
 #define RADIO_HTTP_BUFFER_SIZE     4096
 #define RADIO_HTTP_TIMEOUT_MS      5000
 #define RADIO_RECONNECT_DELAY_MS   2000
@@ -114,6 +116,7 @@ static radio_output_transition_fn s_output_transition;
 static int16_t *s_pcm_ring;
 static uint32_t s_ring_write_frames;
 static uint32_t s_ring_read_frames;
+static volatile bool s_buffering = true;
 static volatile bool s_stop_requested;
 static volatile bool s_active;
 static bool s_decoder_ready;
@@ -270,6 +273,7 @@ esp_err_t radio_get_station(size_t index, radio_station_t *station) {
 static void ring_reset(void) {
   const uint32_t write = __atomic_load_n(&s_ring_write_frames, __ATOMIC_ACQUIRE);
   __atomic_store_n(&s_ring_read_frames, write, __ATOMIC_RELEASE);
+  s_buffering = true;
 }
 
 static size_t ring_write(const int16_t *pcm, size_t frames) {
@@ -316,10 +320,18 @@ static size_t radio_read_pcm(int16_t *buffer, size_t frames) {
   const uint32_t write =
       __atomic_load_n(&s_ring_write_frames, __ATOMIC_ACQUIRE);
   size_t available = write - read;
+  if (s_buffering) {
+    if (available < RADIO_PREBUFFER_FRAMES) {
+      return 0; // the output plays silence while the ring fills
+    }
+    s_buffering = false;
+  }
   if (available > frames) {
     available = frames;
   }
   if (available == 0) {
+    s_buffering = true;
+    ESP_LOGW(TAG, "Buffer underrun; rebuffering");
     return 0;
   }
   const size_t offset = read % RADIO_PCM_RING_FRAMES;
