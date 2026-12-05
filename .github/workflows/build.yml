@@ -16,6 +16,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Run HomeKit host tests
+        run: python3 tests/homekit/run.py
+
       - name: Build firmware for ESP32-S3 N16R8
         uses: espressif/esp-idf-ci-action@v1
         with:
@@ -25,6 +28,8 @@ jobs:
           command: |
             set -e
             idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3" build
+            idf.py size
+            idf.py size-components
             cd build
             esptool.py --chip esp32s3 merge_bin --format raw -o AuraLink-ESP32S3-N16R8-factory.bin $(cat flash_args)
             cp AuraLink-ESP32S3-N16R8-factory.bin ../AuraLink-ESP32S3-N16R8-factory.bin
@@ -37,3 +42,4 @@ jobs:
             AuraLink-ESP32S3-N16R8-factory.bin
             sdkconfig
             components/boards/partitions-16m.csv
+            dependencies.lock
