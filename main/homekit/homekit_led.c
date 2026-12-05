@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 airplay-esp32 contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Status LED brightness. Deliberately has no On characteristic: the firmware's
-// status state machine alone decides when the LED is lit.
+// Status LED brightness and master power control.
 
 #include "homekit_internal.h"
 
@@ -51,11 +50,15 @@ esp_err_t hk_led_add(hap_acc_t *accessory, const hk_state_t *state) {
   s_brightness = hap_char_int_create(
       CHAR_BRIGHTNESS, HAP_CHAR_PERM_PR | HAP_CHAR_PERM_PW | HAP_CHAR_PERM_EV,
       state->brightness);
+  if (!s_on || !s_brightness) {
+    return ESP_ERR_NO_MEM;
+  }
   hap_char_int_set_constraints(s_brightness, 0, 100, 1);
   hap_char_add_unit(s_brightness, HAP_CHAR_UNIT_PERCENTAGE);
 
   int err = hap_serv_add_char(
       serv, hap_char_string_create(CHAR_NAME, HAP_CHAR_PERM_PR, "Status LED"));
+  err |= hap_serv_add_char(serv, s_on);
   err |= hap_serv_add_char(serv, s_brightness);
   if (err) {
     return ESP_ERR_NO_MEM;
