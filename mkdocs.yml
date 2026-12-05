@@ -110,7 +110,6 @@ nav:
       - Ethernet (W5500): features/ethernet.md
       - OLED display: features/oled-display.md
       - ST7789 TFT display: features/tft-display.md
-      - Hardware buttons: features/buttons.md
       - HybridFlow DSP (TAS57xx): features/hybridflow.md
       - TAS58xx DAC: features/tas58xx.md
       - Software EQ: features/software-eq.md
