@@ -6,7 +6,6 @@
 #include "spiram_task.h"
 #include "display.h"
 #include "dns_server.h"
-#include "ethernet.h"
 #include "led.h"
 #include "hap.h"
 #include "mdns_airplay.h"
@@ -185,10 +184,9 @@ static void stop_airplay_services(void) {
 
 static void network_monitor_task(void *pvParameters) {
   (void)pvParameters;
-  bool had_network = ethernet_is_connected() || wifi_is_connected();
+  bool had_network = wifi_is_connected();
   bool dns_running = !had_network;
-  bool wifi_started = wifi_is_connected() || !ethernet_is_connected();
-  bool had_eth = ethernet_is_connected();
+  bool wifi_started = true;
 
   // Start captive portal DNS if no network yet
   if (dns_running) {
@@ -198,34 +196,15 @@ static void network_monitor_task(void *pvParameters) {
   while (1) {
     vTaskDelay(pdMS_TO_TICKS(2000));
 
-    bool eth_up = ethernet_is_connected();
     bool wifi_up = wifi_is_connected();
-    bool has_network = eth_up || wifi_up;
-
-    // Ethernet just came up — stop WiFi entirely
-    if (eth_up && !had_eth && wifi_started) {
-      ESP_LOGI(TAG, "Ethernet connected — stopping WiFi");
-      wifi_stop();
-      wifi_started = false;
-      wifi_up = false;
-    }
-
-    // Ethernet dropped — bring up WiFi (AP + STA)
-    if (!eth_up && had_eth) {
-      ESP_LOGI(TAG, "Ethernet down — starting WiFi as fallback");
-      wifi_init_apsta(NULL, NULL);
-      wifi_started = true;
-    }
-
-    had_eth = eth_up;
+    bool has_network = wifi_up;
 
     if (has_network == had_network) {
       continue;
     }
 
     if (has_network) {
-      ESP_LOGI(TAG, "Network up (eth=%s, wifi=%s)", eth_up ? "yes" : "no",
-               wifi_up ? "yes" : "no");
+      ESP_LOGI(TAG, "Wi-Fi network up");
       // Starting AirPlay here would put its playback task back on I2S
       // underneath whoever is already driving it; each owner restarts the
       // services itself once it goes idle.
@@ -515,48 +494,16 @@ void app_main(void) {
   iot_board_init_lvgl_resources();
   log_dram("board+display");
 
-  // Try ethernet first
-  bool eth_available = false;
-  err = ethernet_init();
-  if (err == ESP_OK) {
-    // Wait for ethernet link + DHCP (up to 5s for link, then 10s more for DHCP)
-    ESP_LOGI(TAG, "Waiting for ethernet...");
-    for (int i = 0; i < 25 && !ethernet_is_link_up(); i++) {
-      vTaskDelay(pdMS_TO_TICKS(200));
-    }
-    if (ethernet_is_link_up() && !ethernet_is_connected()) {
-      ESP_LOGI(TAG, "Ethernet link up, waiting for DHCP...");
-      for (int i = 0; i < 50 && !ethernet_is_connected(); i++) {
-        vTaskDelay(pdMS_TO_TICKS(200));
-      }
-    }
-    eth_available = ethernet_is_connected();
-    if (eth_available) {
-      ESP_LOGI(TAG, "Ethernet connected");
-    } else {
-      ESP_LOGI(TAG, "Ethernet not connected (cable?), will use WiFi");
-    }
-  } else if (err != ESP_ERR_NOT_SUPPORTED) {
-    ESP_LOGW(TAG, "Ethernet init failed: %s", esp_err_to_name(err));
-  }
-  log_dram("ethernet");
-
-  // Start WiFi only if ethernet is not available
-  if (!eth_available) {
-    wifi_init_apsta(NULL, NULL);
-
-    // Wait for initial WiFi connection if credentials exist
-    if (settings_has_wifi_credentials()) {
-      if (!wifi_wait_connected(30000)) {
-        ESP_LOGI(TAG, "Connect to 'AuraLink Setup' -> http://192.168.4.1");
-      }
-    } else {
+  // Wi-Fi is the only network interface in the N16R8 product profile.
+  wifi_init_apsta(NULL, NULL);
+  if (settings_has_wifi_credentials()) {
+    if (!wifi_wait_connected(30000)) {
       ESP_LOGI(TAG, "Connect to 'AuraLink Setup' -> http://192.168.4.1");
     }
   } else {
-    ESP_LOGI(TAG, "Ethernet connected — skipping WiFi");
+    ESP_LOGI(TAG, "Connect to 'AuraLink Setup' -> http://192.168.4.1");
   }
-  log_dram("eth+wifi");
+  log_dram("wifi");
 
   // Start services that work on any interface
 #ifdef CONFIG_SENDSPIN_ENABLE
@@ -596,7 +543,7 @@ void app_main(void) {
   }
 #endif
 
-  bool connected = eth_available || wifi_is_connected();
+  bool connected = wifi_is_connected();
   bool output_owned = false;
 #ifdef CONFIG_USB_AUDIO_SINK
   // A host already streaming owns the output; the sink restarts AirPlay

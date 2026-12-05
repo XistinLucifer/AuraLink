@@ -24,7 +24,6 @@
 #include "album_art.h"
 #include "led.h"
 #include "wifi.h"
-#include "ethernet.h"
 #include "log_stream.h"
 #include "rtsp_server.h"
 #include "playback_events.h"
@@ -508,7 +507,6 @@ static esp_err_t device_name_handler(httpd_req_t *req) {
     esp_err_t err = settings_set_device_name(name);
     if (err == ESP_OK) {
       wifi_set_hostname(name);
-      ethernet_set_hostname(name);
       cJSON_AddBoolToObject(response, "success", true);
     } else {
       cJSON_AddBoolToObject(response, "success", false);
@@ -1527,13 +1525,10 @@ static esp_err_t system_info_handler(httpd_req_t *req) {
   char mac_str[18] = {0};
   char device_name[65] = {0};
   bool wifi_connected = wifi_is_connected();
-  bool eth_connected = ethernet_is_connected();
+  bool eth_connected = false;
 
   // Show IP and MAC for the active interface
-  if (eth_connected) {
-    ethernet_get_ip_str(ip_str, sizeof(ip_str));
-    ethernet_get_mac_str(mac_str, sizeof(mac_str));
-  } else {
+  {
     wifi_get_ip_str(ip_str, sizeof(ip_str));
     wifi_get_mac_str(mac_str, sizeof(mac_str));
   }
@@ -1691,10 +1686,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
 
   char ip_str[16] = {0};
   const char *link = "none";
-  if (ethernet_is_connected()) {
-    link = "ethernet";
-    ethernet_get_ip_str(ip_str, sizeof(ip_str));
-  } else if (wifi_is_connected()) {
+  if (wifi_is_connected()) {
     link = "wifi";
     wifi_get_ip_str(ip_str, sizeof(ip_str));
     wifi_ap_record_t ap;

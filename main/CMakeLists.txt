@@ -84,11 +84,6 @@ if(CONFIG_USB_AUDIO_SINK)
     list(APPEND SRC_FILES "audio/usb_audio_sink.c")
 endif()
 
-# W5500 SPI Ethernet
-if(CONFIG_ETH_W5500_ENABLED)
-    list(APPEND SRC_FILES "network/ethernet.c")
-endif()
-
 # Sendspin player role (WebSocket + its own playout timeline)
 if(CONFIG_SENDSPIN_ENABLE)
     list(APPEND SRC_FILES "sendspin/sendspin.c")
@@ -130,7 +125,6 @@ set( DEPS
     dac_pcm51xx
     display
     audio-resampler
-    esp_eth
     spiffs_storage
 )
 
@@ -150,25 +144,3 @@ idf_component_register(
     PRIV_REQUIRES ${DEPS}
 )
 
-# Composite UAC + HID device. CONFIG_USB_DEVICE_UAC_AS_PART makes
-# usb_device_uac withhold its own descriptors, tusb_config.h and include paths
-# so we can add the HID interface; we have to supply all three instead.
-if(CONFIG_USB_AUDIO_SINK AND CONFIG_USB_DEVICE_UAC_AS_PART)
-    idf_build_get_property(build_components BUILD_COMPONENTS)
-    if(tinyusb IN_LIST build_components)
-        set(tinyusb_name tinyusb)
-    else()
-        set(tinyusb_name espressif__tinyusb)
-    endif()
-    idf_component_get_property(tusb_lib ${tinyusb_name} COMPONENT_LIB)
-    idf_component_get_property(uac_dir espressif__usb_device_uac COMPONENT_DIR)
-    target_include_directories(${tusb_lib} PUBLIC
-        "${COMPONENT_DIR}/usb" "${uac_dir}/tusb_uac")
-    # Compiled into TinyUSB rather than main: CFG_TUSB_MCU and the OS include
-    # path are set on that target only, and both files include tusb.h.
-    # PRIVATE, not PUBLIC: an INTERFACE copy propagates to every dependent and
-    # PlatformIO then compiles the sources twice.
-    target_sources(${tusb_lib} PRIVATE
-        "${COMPONENT_DIR}/usb/usb_descriptors.c"
-        "${COMPONENT_DIR}/usb/usb_hid_control.c")
-endif()
