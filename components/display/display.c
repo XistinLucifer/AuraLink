@@ -44,6 +44,7 @@ static struct {
   bool dirty;           // set by event callback, cleared by render
   int64_t sync_time_us; // esp_timer_get_time() when position was last synced
   int64_t standby_since_us; // esp_timer_get_time() when STANDBY was entered
+  bool radio;
 } s_display;
 
 // Consistent copy of s_display taken once per frame, so widths measured for a
@@ -55,6 +56,7 @@ typedef struct {
   uint32_t duration_secs;
   uint32_t position_secs;
   display_state_t state;
+  bool radio;
 } display_snapshot_t;
 
 // Scroll configuration. The interval is picked so the step lands on a whole
@@ -289,6 +291,7 @@ static void display_render(void) {
   snap.duration_secs = s_display.duration_secs;
   snap.position_secs = estimated_position_locked();
   snap.state = s_display.state;
+  snap.radio = s_display.radio;
   taskEXIT_CRITICAL(&s_display_mux);
 
   u8g2_ClearBuffer(&s_u8g2);
@@ -339,23 +342,36 @@ static void display_render(void) {
     draw_progress(&s_u8g2, 30, snap.position_secs, snap.duration_secs);
 #else
     // Full 4-line layout for 128x64 displays
-    // Line 1: Title (larger font, clipped for pause indicator)
-    u8g2_SetFont(&s_u8g2, u8g2_font_7x14B_tf);
-    draw_scrolling_line(&s_u8g2, 0, 13, snap.title[0] ? snap.title : "---",
-                        top_max_w);
+    if (snap.radio) {
+      // Radio: track title, artist, station name, and LIVE indicator.
+      u8g2_SetFont(&s_u8g2, u8g2_font_7x14B_tf);
+      draw_scrolling_line(&s_u8g2, 0, 13, snap.title[0] ? snap.title : "---",
+                          top_max_w);
+      u8g2_SetFont(&s_u8g2, u8g2_font_6x13_tf);
+      draw_scrolling_line(&s_u8g2, 1, 28, snap.artist[0] ? snap.artist : "",
+                          disp_w);
+      draw_scrolling_line(&s_u8g2, 2, 42, snap.album[0] ? snap.album : "",
+                          disp_w);
 
-    // Line 2: Artist
-    u8g2_SetFont(&s_u8g2, u8g2_font_6x13_tf);
-    draw_scrolling_line(&s_u8g2, 1, 28, snap.artist[0] ? snap.artist : "",
-                        disp_w);
-
-    // Line 3: Album
-    draw_scrolling_line(&s_u8g2, 2, 42, snap.album[0] ? snap.album : "",
-                        disp_w);
-
-    // Line 4: Progress bar with times
-    u8g2_SetFont(&s_u8g2, u8g2_font_5x8_tf);
-    draw_progress(&s_u8g2, 62, snap.position_secs, snap.duration_secs);
+      u8g2_DrawHLine(&s_u8g2, 4, 54, 120);
+      u8g2_DrawRBox(&s_u8g2, 48, 48, 32, 13, 2);
+      u8g2_SetDrawColor(&s_u8g2, 0);
+      u8g2_SetFont(&s_u8g2, u8g2_font_5x8_tf);
+      u8g2_DrawStr(&s_u8g2, 52, 57, "LIVE");
+      u8g2_SetDrawColor(&s_u8g2, 1);
+    } else {
+      // AirPlay and other tracks keep the timed progress bar.
+      u8g2_SetFont(&s_u8g2, u8g2_font_7x14B_tf);
+      draw_scrolling_line(&s_u8g2, 0, 13, snap.title[0] ? snap.title : "---",
+                          top_max_w);
+      u8g2_SetFont(&s_u8g2, u8g2_font_6x13_tf);
+      draw_scrolling_line(&s_u8g2, 1, 28, snap.artist[0] ? snap.artist : "",
+                          disp_w);
+      draw_scrolling_line(&s_u8g2, 2, 42, snap.album[0] ? snap.album : "",
+                          disp_w);
+      u8g2_SetFont(&s_u8g2, u8g2_font_5x8_tf);
+      draw_progress(&s_u8g2, 62, snap.position_secs, snap.duration_secs);
+    }
 #endif
 
     // Paused indicator (top-right)
@@ -379,13 +395,13 @@ static void display_render(void) {
 static void on_playback_event(playback_source_t source, playback_event_t event,
                               const playback_event_data_t *data,
                               void *user_data) {
-  (void)source;
   (void)user_data;
 
   taskENTER_CRITICAL(&s_display_mux);
 
   switch (event) {
   case PLAYBACK_EVENT_CONNECTED:
+    s_display.radio = (source == PLAYBACK_SOURCE_RADIO);
     s_display.state = DISPLAY_STATE_CONNECTED;
     memset(s_display.title, 0, sizeof(s_display.title));
     memset(s_display.artist, 0, sizeof(s_display.artist));
@@ -412,6 +428,7 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
     break;
 
   case PLAYBACK_EVENT_DISCONNECTED:
+    s_display.radio = false;
     s_display.state = DISPLAY_STATE_STANDBY;
     memset(s_display.title, 0, sizeof(s_display.title));
     memset(s_display.artist, 0, sizeof(s_display.artist));
@@ -434,17 +451,45 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
 
       // Only overwrite text fields when the event actually carries them;
       // progress-only updates arrive with zeroed strings.
-      if (data->metadata.title[0]) {
-        memcpy(s_display.title, data->metadata.title, METADATA_STRING_MAX);
-        s_display.title[METADATA_STRING_MAX - 1] = '\0';
-      }
-      if (data->metadata.artist[0]) {
-        memcpy(s_display.artist, data->metadata.artist, METADATA_STRING_MAX);
-        s_display.artist[METADATA_STRING_MAX - 1] = '\0';
-      }
-      if (data->metadata.album[0]) {
-        memcpy(s_display.album, data->metadata.album, METADATA_STRING_MAX);
-        s_display.album[METADATA_STRING_MAX - 1] = '\0';
+      if (source == PLAYBACK_SOURCE_RADIO) {
+        if (data->metadata.title[0]) {
+          char combined[METADATA_STRING_MAX];
+          snprintf(combined, sizeof(combined), "%s", data->metadata.title);
+          char *separator = strchr(combined, '-');
+          if (separator) {
+            *separator++ = '\0';
+            char *artist = combined;
+            char *title = separator;
+            while (*artist == ' ' || *artist == '\t') artist++;
+            while (*title == ' ' || *title == '\t') title++;
+            char *end = artist + strlen(artist);
+            while (end > artist && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+            end = title + strlen(title);
+            while (end > title && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+            snprintf(s_display.artist, sizeof(s_display.artist), "%s", artist);
+            snprintf(s_display.title, sizeof(s_display.title), "%s", title);
+          } else {
+            snprintf(s_display.title, sizeof(s_display.title), "%s", combined);
+            s_display.artist[0] = '\0';
+          }
+        }
+        if (data->metadata.album[0]) {
+          snprintf(s_display.album, sizeof(s_display.album), "%s",
+                   data->metadata.album);
+        }
+      } else {
+        if (data->metadata.title[0]) {
+          memcpy(s_display.title, data->metadata.title, METADATA_STRING_MAX);
+          s_display.title[METADATA_STRING_MAX - 1] = '\0';
+        }
+        if (data->metadata.artist[0]) {
+          memcpy(s_display.artist, data->metadata.artist, METADATA_STRING_MAX);
+          s_display.artist[METADATA_STRING_MAX - 1] = '\0';
+        }
+        if (data->metadata.album[0]) {
+          memcpy(s_display.album, data->metadata.album, METADATA_STRING_MAX);
+          s_display.album[METADATA_STRING_MAX - 1] = '\0';
+        }
       }
       if (data->metadata.duration_secs) {
         s_display.duration_secs = data->metadata.duration_secs;
