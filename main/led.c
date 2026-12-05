@@ -34,6 +34,7 @@ static const char *TAG = "led";
 // Module-level brightness (0–255), shared across all LED types.
 // Loaded from NVS in led_init(); updated by led_set_brightness().
 static uint8_t s_brightness = CONFIG_LED_STATUS_BRIGHTNESS;
+static bool s_enabled = true;
 
 // ============================================================================
 // Configuration helpers - map Kconfig to led_mode_t
@@ -462,6 +463,12 @@ static uint8_t scale_bright(uint8_t v) {
 }
 
 static void render_state(led_state_t state) {
+  if (!s_enabled) {
+    status_led_set_mode(LED_OFF);
+    rgb_led_set_mode(LED_OFF);
+    error_led_set(false);
+    return;
+  }
   switch (state) {
   case STATE_PLAYING:
     status_led_set_mode(get_status_mode_playing());
@@ -683,4 +690,14 @@ esp_err_t led_set_brightness(uint8_t brightness) {
 
 uint8_t led_get_brightness(void) {
   return s_brightness;
+}
+
+esp_err_t led_set_enabled(bool enabled) {
+  s_enabled = enabled;
+  render_state(s_current_state);
+  return ESP_OK;
+}
+
+bool led_get_enabled(void) {
+  return s_enabled;
 }
