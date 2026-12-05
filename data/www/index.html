@@ -276,6 +276,28 @@
             deviceInfo.device_name || 'AuraLink';
     }
 
+    // This page does not load shell.js, so it makes its own requests. The
+    // device reports errors as plain text.
+    async function apiRequest(url, options) {
+        var response = await fetch(url, options);
+        var text = await response.text();
+        if (!response.ok) throw new Error(text || 'HTTP ' + response.status);
+        return text ? JSON.parse(text) : null;
+    }
+
+    function apiGet(url) {
+        return apiRequest(url, { cache: 'no-store' });
+    }
+
+    function apiPost(url, body) {
+        var options = { method: 'POST' };
+        if (body !== undefined) {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(body);
+        }
+        return apiRequest(url, options);
+    }
+
     function renderRadioStations(current, playing) {
         var list = document.getElementById('radio-stations');
         list.textContent = '';
@@ -314,7 +336,7 @@
 
     async function loadRadioStations() {
         try {
-            var result = await Shell.get('/api/radio/stations');
+            var result = await apiGet('/api/radio/stations');
             radioStations = result.stations || [];
             radioCurrent = Number(result.current);
             radioPlaying = !!result.playing;
@@ -371,7 +393,7 @@
             updated[editingRadioIndex] = station;
         }
         try {
-            await Shell.post('/api/radio/stations', { stations: updated });
+            await apiPost('/api/radio/stations', { stations: updated });
             radioStations = updated;
             hideRadioEditor();
             renderRadioStations(-1, false);
@@ -390,7 +412,7 @@
         var updated = radioStations.slice();
         updated.splice(index, 1);
         try {
-            await Shell.post('/api/radio/stations', { stations: updated });
+            await apiPost('/api/radio/stations', { stations: updated });
             radioStations = updated;
             renderRadioStations(-1, false);
             setRadioState('Station deleted.');
@@ -401,7 +423,7 @@
 
     async function playRadio(index) {
         try {
-            await Shell.post('/api/radio/play', { index: index });
+            await apiPost('/api/radio/play', { index: index });
             setRadioState('Connecting to ' + radioStations[index].name + '…');
             await loadRadioStations();
         } catch (err) {
@@ -411,7 +433,7 @@
 
     async function stopRadio() {
         try {
-            await Shell.post('/api/radio/stop');
+            await apiPost('/api/radio/stop');
             await loadRadioStations();
         } catch (err) {
             setRadioState('Could not stop radio: ' + err.message, true);
