@@ -10,6 +10,8 @@
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
 #include "esp_audio_types.h"
 #include "nvs.h"
 #include "playback_events.h"
@@ -47,6 +49,7 @@
 // Longer than a connect, TLS handshake or stalled read can block the task.
 #define RADIO_STOP_WAIT_MS         15000
 #define RADIO_STATION_STORAGE_MAX  3500
+#define RADIO_STATS_INTERVAL_US    5000000
 
 static const char *TAG = RADIO_TAG;
 
@@ -500,6 +503,10 @@ static esp_err_t decode_audio(radio_stream_t *stream, const uint8_t *bytes,
 static esp_err_t radio_http_event(esp_http_client_event_t *event) {
   radio_stream_t *stream = event->user_data;
   if (stream && event->event_id == HTTP_EVENT_ON_HEADER && event->header_key &&
+      event->header_value && strcasecmp(event->header_key, "icy-br") == 0) {
+    ESP_LOGI(TAG, "Stream bitrate: %s kbit/s", event->header_value);
+  }
+  if (stream && event->event_id == HTTP_EVENT_ON_HEADER && event->header_key &&
       event->header_value &&
       strcasecmp(event->header_key, "icy-metaint") == 0) {
     char *end = NULL;
@@ -610,9 +617,14 @@ static esp_err_t stream_once(radio_stream_t *stream,
   }
 
   int timeouts = 0;
+  int64_t stats_start = esp_timer_get_time();
+  int64_t read_us = 0;
+  size_t stats_bytes = 0;
   while (!s_stop_requested) {
+    const int64_t read_start = esp_timer_get_time();
     const int read = esp_http_client_read(client, (char *)buffer,
                                           RADIO_HTTP_BUFFER_SIZE);
+    read_us += esp_timer_get_time() - read_start;
     if (read == -ESP_ERR_HTTP_EAGAIN && ++timeouts < RADIO_MAX_READ_TIMEOUTS) {
       continue;
     }
@@ -623,6 +635,25 @@ static esp_err_t stream_once(radio_stream_t *stream,
     const esp_err_t err = feed_stream(stream, buffer, (size_t)read);
     if (err != ESP_OK) {
       return err;
+    }
+
+    stats_bytes += (size_t)read;
+    const int64_t now = esp_timer_get_time();
+    const int64_t elapsed = now - stats_start;
+    if (elapsed >= RADIO_STATS_INTERVAL_US) {
+      int rssi = 0;
+      esp_wifi_sta_get_rssi(&rssi);
+      const uint32_t queued =
+          __atomic_load_n(&s_ring_write_frames, __ATOMIC_RELAXED) -
+          __atomic_load_n(&s_ring_read_frames, __ATOMIC_RELAXED);
+      ESP_LOGI(TAG,
+               "Received %u kbit/s, %u%% of time in network read, "
+               "%u frames queued, RSSI %d dBm",
+               (unsigned)((uint64_t)stats_bytes * 8000 / elapsed),
+               (unsigned)(read_us * 100 / elapsed), (unsigned)queued, rssi);
+      stats_start = now;
+      read_us = 0;
+      stats_bytes = 0;
     }
   }
   return ESP_OK;
