@@ -3,7 +3,6 @@
 
 #include "audio_output.h"
 #include "audio_receiver.h"
-#include "buttons.h"
 #include "spiram_task.h"
 #include "display.h"
 #include "dns_server.h"
@@ -631,7 +630,6 @@ void app_main(void) {
   // "Buffered start" log to see the headroom available for WiFi/TCP buffers.
   log_dram("boot baseline");
 
-  buttons_init();
 
   while (1) {
     vTaskDelay(pdMS_TO_TICKS(10000));

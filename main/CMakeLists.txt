@@ -45,7 +45,6 @@ set( SRC_FILES
     "network/dns_server.c"
     "network/log_stream.c"
     "led.c"
-    "buttons.c"
     "playback_control.c"
     "playback_events.c"
     "radio.c"
@@ -107,8 +106,6 @@ set( INC_DIRS
     "plist"
     "hap"
     "network"
-    "sendspin"
-    "usb"
 )
 
 set( DEPS
@@ -130,10 +127,7 @@ set( DEPS
     esp_driver_ledc
     boards
     dac
-    dac_tas58xx
-    dac_tas57xx
     dac_pcm51xx
-    husb238a
     display
     audio-resampler
     esp_eth
