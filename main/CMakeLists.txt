@@ -85,16 +85,6 @@ if(CONFIG_USB_AUDIO_SINK)
     list(APPEND SRC_FILES "audio/usb_audio_sink.c")
 endif()
 
-# Sendspin player role (WebSocket + its own playout timeline)
-if(CONFIG_SENDSPIN_ENABLE)
-    list(APPEND SRC_FILES "sendspin/sendspin.c")
-    list(APPEND SRC_FILES "sendspin/sendspin_noise.c")
-    list(APPEND SRC_FILES "sendspin/sendspin_psk.c")
-    list(APPEND SRC_FILES "sendspin/sendspin_cpace.c")
-    list(APPEND SRC_FILES "sendspin/sendspin_time.c")
-    list(APPEND SRC_FILES "sendspin/sendspin_player.c")
-endif()
-
 set( INC_DIRS
     "."
     "audio"
