@@ -52,38 +52,12 @@ set( SRC_FILES
     "homekit_glue.c"
 )
 
-# Select audio output implementation at compile time. audio_output_common.c
-# carries weak defaults for the optional entry points, so a backend only has
-# to implement what it actually supports.
-list(APPEND SRC_FILES "audio/audio_output_common.c")
-if(CONFIG_AUDIO_OUTPUT_SPDIF)
-    list(APPEND SRC_FILES "audio/audio_output_spdif.c")
-elseif(CONFIG_AUDIO_OUTPUT_USB)
-    list(APPEND SRC_FILES "audio/audio_output_usb.c")
-else()
-    list(APPEND SRC_FILES "audio/audio_output.c")
-    list(APPEND SRC_FILES "audio/audio_delay.c")
-endif()
-
-# Bluetooth A2DP sink (only available on ESP32 with Classic BT)
-if(CONFIG_BT_A2DP_ENABLE)
-    list(APPEND SRC_FILES "audio/a2dp_sink.c")
-    list(APPEND SRC_FILES "bt_coex.c")
-endif()
-
-# Software parametric EQ for DACs without a DSP (I2S backend only), also
-# lent to a TAS58xx to compare its own EQ against
-if(CONFIG_AUDIO_EQ)
-    list(APPEND SRC_FILES "audio/audio_eq.c")
-endif()
-if(CONFIG_SOFTWARE_EQ_AB)
-    list(APPEND SRC_FILES "audio/eq_ab.c")
-endif()
-
-# USB Audio Class sink (host -> I2S, chips with USB OTG only)
-if(CONFIG_USB_AUDIO_SINK)
-    list(APPEND SRC_FILES "audio/usb_audio_sink.c")
-endif()
+# The N16R8 product uses the PCM5102A over I2S.
+list(APPEND SRC_FILES
+    "audio/audio_output_common.c"
+    "audio/audio_output.c"
+    "audio/audio_delay.c"
+)
 
 set( INC_DIRS
     "."
@@ -119,16 +93,6 @@ set( DEPS
     spiffs_storage
     homekit
 )
-
-# Bluetooth component only needed when A2DP is enabled
-#if(CONFIG_BT_A2DP_ENABLE)
-    list(APPEND DEPS bt)
-#endif()
-
-# Ethernet component only needed when W5500 is enabled
-#if(CONFIG_ETH_W5500_ENABLED)
-    list(APPEND DEPS esp_eth)
-#endif()
 
 idf_component_register(
     SRCS ${SRC_FILES}

@@ -31,11 +31,6 @@ var CSS=
 '.sh-dot.ok{background:#3fb950}.sh-dot.warn{background:#d29922}.sh-dot.err{background:#f85149}'+
 '.sh-play{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
 '.sh-play b{color:#fff;font-weight:500}'+
-'.sh-vol{display:flex;align-items:center;gap:8px;white-space:nowrap}'+
-'.sh-vol input{accent-color:#e94560;width:140px;max-width:none;margin:0}'+
-'.sh-vol .sh-vl{color:#888}'+
-'.sh-vol .sh-vv{min-width:58px;text-align:right;color:#fff}'+
-'.sh-vol[hidden]{display:none}'+
 '.sh-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;'+
   'padding:10px 14px;margin-bottom:16px;border-radius:12px;'+
   'background:rgba(233,69,96,0.14);border:1px solid rgba(233,69,96,0.6);'+
@@ -69,8 +64,6 @@ var CSS=
 '@media (max-width:759px){'+
   '.sh-dev{flex-basis:100%;padding-bottom:4px}'+
   '.sh-nav a,.sh-nav button{padding:9px 10px 10px}'+
-  '.sh-vol{flex-basis:100%}'+
-  '.sh-vol input{flex:1;width:auto}'+
   '.sh-play{flex-basis:100%}'+
   'html.sh-logs{--sh-bottom:55vh}'+
   '.sh-drawer{height:55vh}'+
@@ -153,7 +146,7 @@ function info(){
 /* ---- frame ----
    Tabs across the top: the device's name, a tab per page, and Logs. */
 var path=location.pathname.replace(/\/+$/,'')||'/';
-var here={'/config':'/','/speedtest':'/network','/hf':'/bq'}[path]||path;
+var here={'/config':'/','/speedtest':'/network'}[path]||path;
 
 var nav=el('nav','sh-nav');
 var dev=el('div','sh-dev');
@@ -162,12 +155,10 @@ var devSub=el('span',null,' ');
 dev.appendChild(devName);dev.appendChild(devSub);
 nav.appendChild(dev);
 var links={};
-[['/','Speaker'],['/network','Network'],['/bq','Equaliser']]
+[['/','Speaker'],['/network','Network']]
 .forEach(function(p){
   var a=el('a',p[0]===here?'on':null,p[1]);
   a.href=p[0];
-  // Only boards with an equaliser show it; that is known once info arrives.
-  if(p[0]==='/bq'&&here!=='/bq')a.hidden=true;
   links[p[0]]=a;
   nav.appendChild(a);
 });
@@ -182,14 +173,6 @@ var netDot=el('i','sh-dot');
 var netText=el('span',null,'Connecting…');
 net.appendChild(netDot);net.appendChild(netText);
 var play=el('span','sh-play');
-var vol=el('label','sh-vol');
-vol.appendChild(el('span','sh-vl','Volume'));
-var volRange=el('input');volRange.type='range';volRange.step='0.5';
-var volVal=el('span','sh-vv','');
-vol.appendChild(volRange);vol.appendChild(volVal);
-vol.hidden=true;
-strip.appendChild(net);strip.appendChild(play);
-strip.appendChild(vol);
 
 var banner=el('div','sh-banner');
 banner.hidden=true;
@@ -204,46 +187,11 @@ body.appendChild(strip);
 body.appendChild(banner);
 
 info().then(function(i){
-  if(i.eq_supported||i.sub_supported){links['/bq'].hidden=false;}
-  else if(i.hf1_supported||i.hf3_supported){
-    links['/bq'].href='/hf';links['/bq'].hidden=false;
-  }
   if(i.firmware_version)devSub.textContent=i.firmware_version;
 }).catch(function(){});
 
-/* ---- volume ----
-   One value shown by every slider bound to it: the strip's and any a page
-   adds with Shell.volume(). */
-var volume={db:null,min:-30,max:0,muted:false,busy:false};
-var volBound=[];
-function showVolume(){
-  volBound.forEach(function(b){
-    b.range.min=volume.min;b.range.max=volume.max;
-    if(!volume.busy)b.range.value=volume.db;
-    b.label.textContent=volume.muted?'Muted':db(Number(b.range.value));
-  });
-}
-function bindVolume(range,label){
-  var b={range:range,label:label};
-  volBound.push(b);
-  range.addEventListener('input',function(){
-    volume.busy=true;
-    label.textContent=db(Number(range.value));
-  });
-  range.addEventListener('change',function(){
-    volume.db=Number(range.value);
-    volume.busy=false;
-    showVolume();
-    post('/api/audio/volume',{volume_db:volume.db,persist:true})
-      .catch(function(){refresh();});
-  });
-  if(volume.db!=null)showVolume();
-  return b;
-}
-bindVolume(volRange,volVal);
-
 /* ---- status ---- */
-var SOURCES={airplay:'AirPlay',bluetooth:'Bluetooth',usb:'USB',sendspin:'Sendspin',radio:'Internet radio'};
+var SOURCES={airplay:'AirPlay',radio:'Internet radio'};
 var listeners=[];
 var last=null;
 var legacy=false;
@@ -252,15 +200,14 @@ var restarting=false;
 
 function fromInfo(i){
   return {name:i.device_name,ip:i.ip,rssi:i.wifi_rssi,
-          link:i.eth_connected?'ethernet':i.wifi_connected?'wifi':'none',
+          link:i.wifi_connected?'wifi':'none',
           source:'',state:'idle',restart:[],legacy:true};
 }
 function render(s){
   devName.textContent=s.name||' ';
   if(s.name)document.title=document.title.replace(/ - .*$/,'')+' - '+s.name;
   var t,c;
-  if(s.link==='ethernet'){t='Ethernet · '+s.ip;c='ok';}
-  else if(s.link==='wifi'){
+  if(s.link==='wifi'){
     t='Wi-Fi · '+s.ip+(s.rssi!=null?' · '+s.rssi+' dBm':'');
     c=s.rssi!=null&&s.rssi<-75?'warn':'ok';
   }else{t='Not on a network yet';c='err';}
@@ -279,11 +226,6 @@ function render(s){
   }else{
     play.textContent='Nothing playing';
     play.title='';
-  }
-
-  if(typeof s.volume_db==='number'){
-    volume.db=s.volume_db;volume.min=s.volume_min;volume.max=s.volume_max;
-    volume.muted=!!s.muted;vol.hidden=false;showVolume();
   }
 
   var r=s.restart||[];
@@ -501,7 +443,6 @@ window.Shell={
   refresh:refresh,
   last:function(){return last;},
   onStatus:function(fn){listeners.push(fn);if(last)fn(last);},
-  volume:bindVolume,
   restart:restart,
   waitForRestart:waitForRestart,
   tick:tick,

@@ -1405,12 +1405,6 @@ static void handle_setup(int socket, rtsp_conn_t *conn,
                                       conn->client_control_port);
   }
 
-#ifdef CONFIG_BT_A2DP_ENABLE
-  // Apply saved AirPlay volume before playback starts — the DAC may have
-  // been left at a different level by Bluetooth A2DP.
-  dac_set_volume(conn->volume_db);
-#endif
-
   audio_receiver_set_playing(true);
   conn->stream_paused = false;
   conn->stream_active = true;
@@ -1898,7 +1892,6 @@ static void handle_teardown(int socket, rtsp_conn_t *conn,
   // waiting for the listener task to exit).
   if (has_streams) {
     audio_receiver_set_playing(false);
-    settings_persist_volume();
     playback_events_emit(PLAYBACK_SOURCE_AIRPLAY, PLAYBACK_EVENT_PAUSED, NULL);
   }
   audio_receiver_stop();
@@ -1993,7 +1986,6 @@ static void handle_setrateanchortime(int socket, rtsp_conn_t *conn,
     conn->stream_paused = true;
     audio_receiver_pause();
     audio_output_flush();
-    settings_persist_volume();
   } else {
     ESP_LOGI(TAG, "SETRATEANCHORTIME: rate=%.1f -> RESUMING (was_paused=%d)",
              rate, conn->stream_paused);

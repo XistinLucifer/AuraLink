@@ -10,7 +10,6 @@
 #include "audio_receiver.h"
 #include "esp_log.h"
 #include "ptp_clock.h"
-#include "settings.h"
 
 static const char *TAG = "rtsp_conn";
 
@@ -20,22 +19,11 @@ rtsp_conn_t *rtsp_conn_create(void) {
     return NULL;
   }
 
-  // Load saved volume or use default
-  float saved_volume;
-  (void)settings_get_volume(&saved_volume);
-  conn->volume_db = saved_volume;
-  // Apply volume curve
-  if (saved_volume <= -30.0f) {
-    conn->volume_q15 = 0;
-  } else if (saved_volume >= 0.0f) {
-    conn->volume_q15 = 32768;
-  } else {
-    float normalized = (saved_volume + 30.0f) / 30.0f;
-    conn->volume_q15 = (int32_t)(normalized * normalized * 32768.0f);
-  }
-
-  ESP_LOGI(TAG, "New conn: starting volume=%.2f dB (q15=%ld)", conn->volume_db,
-           (long)conn->volume_q15);
+  // Each AirPlay sender owns its session volume. Start at unity; SET_PARAMETER
+  // updates this connection only.
+  conn->volume_db = 0.0f;
+  conn->volume_q15 = 32768;
+  ESP_LOGI(TAG, "New conn: starting at full sender-controlled volume");
 
   conn->data_socket = -1;
   conn->control_socket = -1;
@@ -48,9 +36,6 @@ void rtsp_conn_free(rtsp_conn_t *conn) {
   if (!conn) {
     return;
   }
-
-  // Persist volume at disconnect
-  settings_persist_volume();
 
   // Cleanup any resources
   rtsp_conn_cleanup(conn);
@@ -136,8 +121,6 @@ void rtsp_conn_set_volume(rtsp_conn_t *conn, float volume_db) {
     conn->volume_q15 = (int32_t)(curved * 32768.0f);
   }
 
-  // Update cached volume + DAC (NVS persisted at disconnect)
-  settings_set_volume(volume_db);
 }
 
 int32_t rtsp_conn_get_volume_q15(rtsp_conn_t *conn) {
