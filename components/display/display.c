@@ -324,6 +324,8 @@ static void snapshot_playback(display_snapshot_t *snap_out) {
 static void draw_playback(const display_snapshot_t *psnap) {
   const display_snapshot_t snap = *psnap;
 
+  // The status screens leave their pixels in the buffer; start from blank.
+  u8g2_ClearBuffer(&s_u8g2);
   s_scroll.active = false;
   scroll_tick();
 
