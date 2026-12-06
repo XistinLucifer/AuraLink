@@ -482,6 +482,15 @@ void app_main(void) {
     ESP_LOGE(TAG, "Board init failed: %s", esp_err_to_name(err));
   }
 
+  // State the display shows that has no event of its own is polled through
+  // these; register them before the display task starts.
+  static const display_status_ops_t display_status = {
+      .wifi_connected = wifi_is_connected,
+      .wifi_configured = settings_has_wifi_credentials,
+      .radio_loading = radio_is_buffering,
+  };
+  display_set_status_ops(&display_status);
+
   // Pass the board-owned bus to the display so it reuses it rather than
   // creating a duplicate bus on the same pins.
 #if defined(CONFIG_DISPLAY_BUS_SPI)

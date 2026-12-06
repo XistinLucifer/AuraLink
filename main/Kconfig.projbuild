@@ -311,15 +311,23 @@ menu "AuraLink Configuration"
                 help
                     How often the display redraws in milliseconds.
 
-            config DISPLAY_BLANK_TIMEOUT_MS
-                int "Screen blank timeout while disconnected (ms, 0 to disable)"
+            config DISPLAY_STANDBY_TIMEOUT_MS
+                int "Standby animation delay (ms, 0 to disable)"
                 default 120000
                 range 0 3600000
                 help
-                    Put the OLED panel into power-save mode after this long
-                    with no AirPlay/Bluetooth/USB connection. It wakes again
-                    as soon as a source connects. Set to 0 to keep the
-                    "AirPlay Ready" screen on indefinitely.
+                    Show the standby animation after this long with nothing
+                    playing and no other activity (volume change, pairing,
+                    connection, Wi-Fi change). Playback prevents standby.
+
+            config DISPLAY_BLANK_TIMEOUT_MS
+                int "Panel off delay after standby starts (ms, 0 to disable)"
+                default 120000
+                range 0 3600000
+                help
+                    Put the OLED panel into power-save mode this long after
+                    the standby animation starts. Any activity wakes it at
+                    once. Set to 0 to leave the standby animation running.
         endif
     endmenu
 

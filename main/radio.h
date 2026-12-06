@@ -25,5 +25,8 @@ esp_err_t radio_set_stations(const radio_station_t *stations, size_t count);
 esp_err_t radio_play(size_t index);
 void radio_stop(void);
 bool radio_is_active(void);
+
+/** True while radio is active but still connecting or (re)filling its buffer. */
+bool radio_is_buffering(void);
 size_t radio_current_station(void);
 void radio_get_title(char *title, size_t title_size);

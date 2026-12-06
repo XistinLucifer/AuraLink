@@ -11,6 +11,12 @@
 #define HOMEKIT_MAX_STATIONS     32
 #define HOMEKIT_STATION_NAME_MAX 64
 
+typedef enum {
+  HOMEKIT_PAIRING_STARTED, // a controller is pairing; setup_code is valid
+  HOMEKIT_PAIRING_ENDED,   // aborted, or the pairing window closed
+  HOMEKIT_PAIRED,          // a controller paired successfully
+} homekit_pairing_event_t;
+
 /**
  * What the accessory controls. The firmware supplies these so that this
  * component depends on nothing in main/, whose AirPlay "hap.h" would
@@ -33,6 +39,12 @@ typedef struct {
   esp_err_t (*set_brightness)(uint8_t brightness);
   bool (*get_led_enabled)(void);
   esp_err_t (*set_led_enabled)(bool enabled);
+
+  // Optional (may be NULL). Reports first-time pairing so the firmware can show
+  // the setup code, "XXX-XX-XXX", only while a controller is pairing. Called
+  // from the HAP event thread and the HAP identify handler: must not block.
+  // The code is only supplied while the accessory has no paired controller.
+  void (*pairing)(homekit_pairing_event_t event, const char *setup_code);
 } homekit_ops_t;
 
 typedef struct {

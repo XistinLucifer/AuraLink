@@ -98,12 +98,32 @@ static void show_setup_code(void) {
   }
 }
 
+// Tell the firmware a first-time pairing is under way, so it can show the code
+// on the OLED. Never for an accessory that already has a controller: the code
+// is only for first pairing.
+static void report_pairing_started(void) {
+  if (s_ops.pairing && hap_get_paired_controller_count() == 0) {
+    s_ops.pairing(HOMEKIT_PAIRING_STARTED, s_setup_code);
+  }
+}
+
 static void on_hap_event(hap_event_t event, void *data) {
   (void)data;
   switch (event) {
+  case HAP_EVENT_PAIRING_STARTED:
+    report_pairing_started();
+    break;
+  case HAP_EVENT_PAIRING_ABORTED:
+    if (s_ops.pairing) {
+      s_ops.pairing(HOMEKIT_PAIRING_ENDED, NULL);
+    }
+    break;
   case HAP_EVENT_CTRL_PAIRED:
     ESP_LOGI(TAG, "Controller paired (%d total)",
              hap_get_paired_controller_count());
+    if (s_ops.pairing) {
+      s_ops.pairing(HOMEKIT_PAIRED, NULL);
+    }
     break;
   case HAP_EVENT_CTRL_UNPAIRED:
     ESP_LOGI(TAG, "Controller removed (%d left)",
@@ -112,6 +132,9 @@ static void on_hap_event(hap_event_t event, void *data) {
     break;
   case HAP_EVENT_PAIRING_MODE_TIMED_OUT:
     ESP_LOGW(TAG, "Pairing window closed; restart to pair");
+    if (s_ops.pairing) {
+      s_ops.pairing(HOMEKIT_PAIRING_ENDED, NULL);
+    }
     break;
   default:
     break;
@@ -121,6 +144,9 @@ static void on_hap_event(hap_event_t event, void *data) {
 static int identify(hap_acc_t *accessory) {
   (void)accessory;
   ESP_LOGI(TAG, "Identify requested");
+  // The Home app identifies an unpaired accessory when the user picks it in
+  // "Add Accessory", just before asking for the code.
+  report_pairing_started();
   return HAP_SUCCESS;
 }
 
