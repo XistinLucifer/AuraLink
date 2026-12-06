@@ -88,3 +88,10 @@ CONFIG_HTTPD_WS_SUPPORT=y
 # semaphores, DMA descriptors and WiFi management structures that *must*
 # live in internal DRAM.  Default is 16384 — far too aggressive
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
+
+# TCP loss recovery, for internet radio. With the default of 4 out-of-order
+# pbufs and no SACK, one lost segment can make a server resend much of the
+# 32 KB window. 12 is the Kconfig maximum; it is above ESP-IDF's suggested
+# per-socket share of the 32 dynamic Wi-Fi RX buffers.
+CONFIG_LWIP_TCP_SACK_OUT=y
+CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=12

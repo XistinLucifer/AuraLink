@@ -15,7 +15,7 @@ path, at a fixed unity-gain output level. The output
 sample rate follows the MP3 stream, with the same resampling support used by
 other sources.
 
-Playback starts once about 1.5 seconds of audio is buffered. If the buffer runs
+Playback starts once about 5.5 seconds of audio is buffered. If the buffer runs
 dry, the receiver logs `Buffer underrun; rebuffering` and refills it before
 playing again.
 
