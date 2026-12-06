@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "display.h"
+#include "display_screens.h"
 #include "playback_events.h"
 
 #include "u8g2.h"
 #include "u8g2_esp32_hal.h"
 
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -21,6 +23,8 @@ static const char *TAG = "display";
 // Display state (protected by copy-on-event, read by render task)
 // ============================================================================
 
+// Playback state, from the playback events. Whether the panel shows it is
+// decided separately by pick_screen().
 typedef enum {
   DISPLAY_STATE_STANDBY,
   DISPLAY_STATE_CONNECTED,
@@ -43,9 +47,29 @@ static struct {
   display_state_t state;
   bool dirty;           // set by event callback, cleared by render
   int64_t sync_time_us; // esp_timer_get_time() when position was last synced
-  int64_t standby_since_us; // esp_timer_get_time() when STANDBY was entered
   bool radio;
+
+  // Everything below is also written under s_display_mux by event sources.
+  int64_t activity_us;     // last user-visible activity, for standby
+  bool connect_anim;       // play the device-connected animation
+  int volume_percent;      // last AirPlay volume, 0 = mute
+  float volume_db;         // last AirPlay volume as received
+  bool volume_seen;        // volume_db is valid
+  int64_t volume_until_us; // overlay shown until then (0 = not shown)
+  bool hk_pairing;         // a controller is pairing now
+  int64_t hk_until_us;     // give up waiting for the end of pairing
+  char hk_code[12];        // "XXX-XX-XXX"
 } s_display;
+
+static TaskHandle_t s_task;
+static const display_status_ops_t *s_status;
+
+// Wake the display task. Safe from any task; never blocks.
+static void display_wake(void) {
+  if (s_task) {
+    xTaskNotifyGive(s_task);
+  }
+}
 
 // Consistent copy of s_display taken once per frame, so widths measured for a
 // string always match the string that then gets drawn.
@@ -281,7 +305,7 @@ static void send_dirty_rows(void) {
   s_shadow_valid = true;
 }
 
-static void display_render(void) {
+static void snapshot_playback(display_snapshot_t *snap_out) {
   display_snapshot_t snap;
 
   taskENTER_CRITICAL(&s_display_mux);
@@ -293,20 +317,21 @@ static void display_render(void) {
   snap.state = s_display.state;
   snap.radio = s_display.radio;
   taskEXIT_CRITICAL(&s_display_mux);
+  *snap_out = snap;
+}
 
+// Draw the existing playback screens, unchanged.
+static void draw_playback(const display_snapshot_t *psnap) {
+  const display_snapshot_t snap = *psnap;
+
+  // The status screens leave their pixels in the buffer; start from blank.
   u8g2_ClearBuffer(&s_u8g2);
   s_scroll.active = false;
   scroll_tick();
 
   switch (snap.state) {
   case DISPLAY_STATE_STANDBY:
-    u8g2_SetFont(&s_u8g2, u8g2_font_7x14_tf);
-#if defined(CONFIG_DISPLAY_HEIGHT_32)
-    u8g2_DrawUTF8(&s_u8g2, 0, 20, "AirPlay Ready");
-#else
-    u8g2_DrawUTF8(&s_u8g2, 0, 32, "AirPlay Ready");
-#endif
-    break;
+    break; // never shown: pick_screen() chooses the idle or standby screen
 
   case DISPLAY_STATE_CONNECTED:
     u8g2_SetFont(&s_u8g2, u8g2_font_7x14_tf);
@@ -384,8 +409,6 @@ static void display_render(void) {
     break;
   }
   }
-
-  send_dirty_rows();
 }
 
 // ============================================================================
@@ -399,8 +422,14 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
 
   taskENTER_CRITICAL(&s_display_mux);
 
+  s_display.activity_us = esp_timer_get_time();
+
   switch (event) {
   case PLAYBACK_EVENT_CONNECTED:
+    // The aggregate CONNECTED comes only when a source goes from idle to
+    // connected, i.e. a real client, so it is safe to celebrate. Radio shows
+    // its own connecting animation instead.
+    s_display.connect_anim = (source == PLAYBACK_SOURCE_AIRPLAY);
     s_display.radio = (source == PLAYBACK_SOURCE_RADIO);
     s_display.state = DISPLAY_STATE_CONNECTED;
     memset(s_display.title, 0, sizeof(s_display.title));
@@ -436,7 +465,6 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
     s_display.duration_secs = 0;
     s_display.position_secs = 0;
     s_display.sync_time_us = 0;
-    s_display.standby_since_us = esp_timer_get_time();
     s_display.dirty = true;
     scroll_reset();
     break;
@@ -460,12 +488,16 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
             *separator++ = '\0';
             char *artist = combined;
             char *title = separator;
-            while (*artist == ' ' || *artist == '\t') artist++;
-            while (*title == ' ' || *title == '\t') title++;
+            while (*artist == ' ' || *artist == '\t')
+              artist++;
+            while (*title == ' ' || *title == '\t')
+              title++;
             char *end = artist + strlen(artist);
-            while (end > artist && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+            while (end > artist && (end[-1] == ' ' || end[-1] == '\t'))
+              *--end = '\0';
             end = title + strlen(title);
-            while (end > title && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+            while (end > title && (end[-1] == ' ' || end[-1] == '\t'))
+              *--end = '\0';
             snprintf(s_display.artist, sizeof(s_display.artist), "%s", artist);
             snprintf(s_display.title, sizeof(s_display.title), "%s", title);
           } else {
@@ -509,70 +541,403 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
   }
 
   taskEXIT_CRITICAL(&s_display_mux);
+
+  display_wake();
+}
+
+// ============================================================================
+// Screen selection
+// ============================================================================
+
+// Highest priority first. pick_screen() returns the first one that applies, so
+// a screen that goes away (the volume overlay, say) reveals whichever is
+// underneath without anything having to remember it.
+typedef enum {
+  SCREEN_NONE, // nothing drawn yet
+  SCREEN_BOOT,
+  SCREEN_HK_CODE,  // a controller is pairing with HomeKit
+  SCREEN_CONNECT,  // device-connected animation
+  SCREEN_VOLUME,   // AirPlay volume overlay
+  SCREEN_SETUP,    // no Wi-Fi credentials stored yet
+  SCREEN_NO_WIFI,  // had credentials, link is down
+  SCREEN_RADIO,    // radio connecting / buffering
+  SCREEN_PLAYBACK, // the existing playback screens
+  SCREEN_STANDBY,  // idle for a while
+  SCREEN_IDLE,     // up and idle: logo
+  SCREEN_OFF,      // panel in power-save
+} screen_t;
+
+#define VOLUME_SHOW_US        2000000LL
+#define HK_CODE_MAX_US        120000000LL // pairing never reported as ended
+#define WIFI_LOST_DEBOUNCE_US 3000000LL
+#define WIFI_CONFIG_POLL_US   2000000LL
+#define POLL_MS \
+  (CONFIG_DISPLAY_UPDATE_MS > 500 ? 500 : CONFIG_DISPLAY_UPDATE_MS)
+
+// What the shared state said when the task last looked.
+typedef struct {
+  display_snapshot_t play;
+  bool dirty;
+  bool hk_pairing;
+  char hk_code[12];
+  bool volume_visible;
+  int volume_percent;
+  int64_t activity_us;
+} view_t;
+
+// Owned by the display task alone.
+static struct {
+  screen_t screen;
+  int frame; // frames drawn since the screen was entered
+  int64_t next_us;
+  bool boot_active;
+  int boot_step;
+  bool connect_active;
+  int connect_step;
+  int64_t wifi_down_since_us;
+  bool wifi_configured;
+  int64_t wifi_config_checked_us;
+  int64_t local_activity_us; // activity the task noticed itself (Wi-Fi)
+  bool power_save;
+} s_task_state;
+
+static void take_view(view_t *view, int64_t now) {
+  snapshot_playback(&view->play);
+
+  taskENTER_CRITICAL(&s_display_mux);
+  view->dirty = s_display.dirty;
+  s_display.dirty = false;
+  if (s_display.connect_anim) {
+    s_display.connect_anim = false;
+    s_task_state.connect_active = true;
+    s_task_state.connect_step = 0;
+  }
+  if (s_display.hk_pairing && now >= s_display.hk_until_us) {
+    s_display.hk_pairing = false;
+  }
+  view->hk_pairing = s_display.hk_pairing;
+  memcpy(view->hk_code, s_display.hk_code, sizeof(view->hk_code));
+  view->volume_visible = now < s_display.volume_until_us;
+  view->volume_percent = s_display.volume_percent;
+  view->activity_us = s_display.activity_us;
+  taskEXIT_CRITICAL(&s_display_mux);
+}
+
+static void note_activity(int64_t now) {
+  s_task_state.local_activity_us = now;
+}
+
+// Wi-Fi state, polled: nothing announces it. Returns the screen it demands,
+// or SCREEN_NONE when the link is fine.
+static screen_t poll_wifi(int64_t now) {
+  const bool up =
+      !s_status || !s_status->wifi_connected || s_status->wifi_connected();
+  if (up) {
+    if (s_task_state.wifi_down_since_us != 0) {
+      s_task_state.wifi_down_since_us = 0;
+      note_activity(now);
+    }
+    return SCREEN_NONE;
+  }
+
+  if (s_task_state.wifi_down_since_us == 0) {
+    s_task_state.wifi_down_since_us = now;
+    s_task_state.wifi_config_checked_us = 0;
+  }
+  // Stored credentials sit in NVS, so look rarely.
+  if (s_task_state.wifi_config_checked_us == 0 ||
+      now - s_task_state.wifi_config_checked_us >= WIFI_CONFIG_POLL_US) {
+    s_task_state.wifi_configured =
+        !s_status || !s_status->wifi_configured || s_status->wifi_configured();
+    s_task_state.wifi_config_checked_us = now;
+  }
+  if (!s_task_state.wifi_configured) {
+    return SCREEN_SETUP; // first-time setup: never the "no internet" screen
+  }
+  if (now - s_task_state.wifi_down_since_us >= WIFI_LOST_DEBOUNCE_US) {
+    return SCREEN_NO_WIFI;
+  }
+  return SCREEN_NONE; // still connecting; don't flash the dinosaur
+}
+
+static screen_t pick_screen(const view_t *view, int64_t now, screen_t wifi,
+                            bool radio_loading) {
+  if (s_task_state.boot_active) {
+    return SCREEN_BOOT;
+  }
+  if (view->hk_pairing) {
+    return SCREEN_HK_CODE;
+  }
+  if (s_task_state.connect_active) {
+    return SCREEN_CONNECT;
+  }
+  if (view->volume_visible) {
+    return SCREEN_VOLUME;
+  }
+  if (wifi != SCREEN_NONE) {
+    return wifi;
+  }
+  if (radio_loading) {
+    return SCREEN_RADIO;
+  }
+
+  // Playing, or a source that has just connected, keeps the panel on. A
+  // paused session counts as idle, so the panel can still rest.
+  const bool busy = view->play.state == DISPLAY_STATE_PLAYING ||
+                    view->play.state == DISPLAY_STATE_CONNECTED;
+  if (busy) {
+    return SCREEN_PLAYBACK;
+  }
+
+  const int64_t last = view->activity_us > s_task_state.local_activity_us
+                           ? view->activity_us
+                           : s_task_state.local_activity_us;
+  const int64_t idle_us = now - last;
+  const int64_t standby_us = (int64_t)CONFIG_DISPLAY_STANDBY_TIMEOUT_MS * 1000;
+  const int64_t blank_us = (int64_t)CONFIG_DISPLAY_BLANK_TIMEOUT_MS * 1000;
+
+  if (blank_us > 0 && idle_us >= standby_us + blank_us) {
+    return SCREEN_OFF;
+  }
+  if (standby_us > 0 && idle_us >= standby_us) {
+    return SCREEN_STANDBY;
+  }
+  if (view->play.state == DISPLAY_STATE_PAUSED) {
+    return SCREEN_PLAYBACK;
+  }
+  return SCREEN_IDLE;
 }
 
 // ============================================================================
 // Display task
 // ============================================================================
 
+static void enter_screen(screen_t screen) {
+  const screen_t previous = s_task_state.screen;
+  s_task_state.screen = screen;
+  s_task_state.next_us = 0;
+  s_shadow_valid = false; // repaint the whole panel on a change of screen
+
+  // The volume overlay is transparent to animations underneath it, which
+  // carry on from the frame they were on.
+  if (previous != SCREEN_VOLUME && screen != SCREEN_VOLUME) {
+    s_task_state.frame = 0;
+  }
+  if (screen == SCREEN_NO_WIFI && previous != SCREEN_VOLUME) {
+    screen_dino_reset();
+  }
+  if (screen == SCREEN_PLAYBACK) {
+    scroll_restart();
+  }
+
+  const bool off = (screen == SCREEN_OFF);
+  if (off != s_task_state.power_save) {
+    u8g2_SetPowerSave(&s_u8g2, off ? 1 : 0);
+    s_task_state.power_save = off;
+    s_shadow_valid = false; // RAM may not survive; repaint everything
+  }
+}
+
+// Draw one frame of the current screen. Sets next_us to when the next frame
+// is due, or INT64_MAX when the screen only changes on an event.
+static void draw_screen(const view_t *view, int64_t now) {
+  int delay_ms = 0;
+  s_task_state.next_us = INT64_MAX;
+
+  // Whatever the previous screen left in the buffer must not show through. The
+  // screens mostly clear it themselves; doing it here covers every one.
+  u8g2_ClearBuffer(&s_u8g2);
+
+  switch (s_task_state.screen) {
+  case SCREEN_BOOT:
+    if (!screen_boot_step(s_task_state.boot_step++, &delay_ms)) {
+      s_task_state.boot_active = false;
+      note_activity(now);
+      return; // nothing drawn; the loop picks the next screen at once
+    }
+    s_task_state.next_us = now + (int64_t)delay_ms * 1000;
+    break;
+  case SCREEN_CONNECT:
+    if (!screen_paired_step(s_task_state.connect_step++, &delay_ms)) {
+      s_task_state.connect_active = false;
+      note_activity(now);
+      return;
+    }
+    s_task_state.next_us = now + (int64_t)delay_ms * 1000;
+    break;
+  case SCREEN_HK_CODE:
+    screen_homekit_code_frame(s_task_state.frame++, view->hk_code);
+    s_task_state.next_us = now + SCREEN_FRAME_MS_STANDARD * 1000;
+    break;
+  case SCREEN_VOLUME:
+    screen_volume(view->volume_percent);
+    break; // redrawn on a change; pick_screen() drops it after VOLUME_SHOW_US
+  case SCREEN_SETUP:
+    screen_setup_frame(s_task_state.frame++);
+    s_task_state.next_us = now + SCREEN_FRAME_MS_STANDARD * 1000;
+    break;
+  case SCREEN_NO_WIFI:
+    screen_dino_frame(esp_random());
+    s_task_state.next_us = now + SCREEN_FRAME_MS_DINO * 1000;
+    break;
+  case SCREEN_RADIO:
+    screen_radio_connecting_frame(s_task_state.frame++);
+    s_task_state.next_us = now + SCREEN_FRAME_MS_STANDARD * 1000;
+    break;
+  case SCREEN_STANDBY:
+    screen_standby_frame(s_task_state.frame++);
+    s_task_state.next_us = now + SCREEN_FRAME_MS_STANDARD * 1000;
+    break;
+  case SCREEN_IDLE:
+    screen_idle();
+    break;
+  case SCREEN_PLAYBACK: {
+    draw_playback(&view->play);
+    // A plain delay would add each render to the frame period, tying the
+    // scroll speed to I2C timing rather than to the clock; scroll_tick()
+    // steps on elapsed time instead.
+    if (s_scroll.active) {
+      s_task_state.next_us = now + (int64_t)SCROLL_INTERVAL_MS * 1000;
+    } else if (view->play.state == DISPLAY_STATE_PLAYING) {
+      s_task_state.next_us = now + 1000000;
+    }
+    break;
+  }
+  case SCREEN_OFF:
+  case SCREEN_NONE:
+    return; // panel is off; nothing to draw
+  }
+
+  send_dirty_rows();
+}
+
 static void display_task(void *pvParameters) {
   (void)pvParameters;
-  const TickType_t interval = pdMS_TO_TICKS(CONFIG_DISPLAY_UPDATE_MS);
-  const TickType_t one_sec = pdMS_TO_TICKS(1000);
-  const TickType_t scroll_interval = pdMS_TO_TICKS(SCROLL_INTERVAL_MS);
-  const int64_t blank_timeout_us =
-      (int64_t)CONFIG_DISPLAY_BLANK_TIMEOUT_MS * 1000;
-  TickType_t last_wake = xTaskGetTickCount();
-  bool blanked = false;
 
-  // Initial render
-  display_render();
+  s_task_state.boot_active = true;
+  s_task_state.wifi_configured = true;
 
   while (1) {
-    bool is_playing = (s_display.state == DISPLAY_STATE_PLAYING);
+    const int64_t now = esp_timer_get_time();
 
-    // Any state other than idle standby means the panel must be showing
-    // something, regardless of which branch below ends up rendering it.
-    if (blanked && s_display.state != DISPLAY_STATE_STANDBY) {
-      u8g2_SetPowerSave(&s_u8g2, 0);
-      blanked = false;
+    view_t view;
+    take_view(&view, now);
+    const screen_t wifi = poll_wifi(now);
+    const bool radio_loading =
+        s_status && s_status->radio_loading && s_status->radio_loading();
+    const screen_t screen = pick_screen(&view, now, wifi, radio_loading);
+
+    if (screen != s_task_state.screen) {
+      enter_screen(screen);
+      view.dirty = true;
     }
 
-    if (s_scroll.active) {
-      // A plain delay would add each render to the frame period, tying the
-      // scroll speed to I2C timing rather than to the clock.
-      if (xTaskDelayUntil(&last_wake, scroll_interval) == pdFALSE) {
-        // Already past the deadline, so xTaskDelayUntil did not block. Yield
-        // the minimum to keep the loop from spinning, then restart the cadence
-        // from now; waiting out another whole interval would stall the scroll
-        // exactly when it is already behind.
-        vTaskDelay(1);
-        last_wake = xTaskGetTickCount();
+    if (view.dirty || now >= s_task_state.next_us) {
+      draw_screen(&view, now);
+      if (s_task_state.screen == SCREEN_BOOT && !s_task_state.boot_active) {
+        continue; // boot just finished
       }
-      s_display.dirty = false;
-      display_render();
-      continue;
+      if (s_task_state.screen == SCREEN_CONNECT &&
+          !s_task_state.connect_active) {
+        continue;
+      }
     }
-    if (is_playing) {
-      vTaskDelay(one_sec);
-      last_wake = xTaskGetTickCount();
-      s_display.dirty = false;
-      display_render();
-      continue;
+
+    // Sleep until the next frame, the end of the volume overlay, or the next
+    // status poll, whichever is first; an event wakes the task early.
+    int64_t wake_us = now + (int64_t)POLL_MS * 1000;
+    if (s_task_state.next_us < wake_us) {
+      wake_us = s_task_state.next_us;
     }
-    vTaskDelay(interval);
-    last_wake = xTaskGetTickCount();
-    if (s_display.dirty) {
-      s_display.dirty = false;
-      display_render();
-    } else if (blank_timeout_us > 0 && !blanked &&
-               s_display.state == DISPLAY_STATE_STANDBY &&
-               esp_timer_get_time() - s_display.standby_since_us >=
-                   blank_timeout_us) {
-      u8g2_SetPowerSave(&s_u8g2, 1);
-      blanked = true;
+    if (s_task_state.screen == SCREEN_VOLUME) {
+      taskENTER_CRITICAL(&s_display_mux);
+      const int64_t until = s_display.volume_until_us;
+      taskEXIT_CRITICAL(&s_display_mux);
+      if (until < wake_us) {
+        wake_us = until;
+      }
+    }
+    const int64_t wait_us = wake_us - esp_timer_get_time();
+    if (wait_us > 0) {
+      TickType_t ticks = pdMS_TO_TICKS((wait_us + 999) / 1000);
+      if (ticks == 0) {
+        ticks = 1;
+      }
+      ulTaskNotifyTake(pdTRUE, ticks);
+    } else {
+      taskYIELD(); // already late; let lower-priority tasks run
     }
   }
+}
+
+// ============================================================================
+// Event entry points
+// ============================================================================
+
+void display_set_status_ops(const display_status_ops_t *ops) {
+  s_status = ops;
+}
+
+void display_notify_volume_db(float volume_db) {
+  int percent;
+  if (volume_db <= -30.0f) {
+    percent = 0; // AirPlay mute, -144 dB included
+  } else if (volume_db >= 0.0f) {
+    percent = 100;
+  } else {
+    percent = (int)((volume_db + 30.0f) * 100.0f / 30.0f + 0.5f);
+    if (percent < 1) {
+      percent = 1; // audible, so never "MUTE"
+    }
+  }
+
+  taskENTER_CRITICAL(&s_display_mux);
+  const bool changed =
+      !s_display.volume_seen || percent != s_display.volume_percent;
+  s_display.volume_seen = true;
+  s_display.volume_percent = percent;
+  s_display.volume_db = volume_db;
+  // The sender states its volume when a session starts, before the client is
+  // "connected". That is a restore, not a change the listener made.
+  const bool show = changed && s_display.state != DISPLAY_STATE_STANDBY;
+  if (show) {
+    const int64_t now = esp_timer_get_time();
+    s_display.volume_until_us = now + VOLUME_SHOW_US; // restart the 2 s
+    s_display.activity_us = now;
+    s_display.dirty = true;
+  }
+  taskEXIT_CRITICAL(&s_display_mux);
+
+  if (show) {
+    display_wake();
+  }
+}
+
+void display_notify_homekit(display_homekit_event_t event,
+                            const char *setup_code) {
+  taskENTER_CRITICAL(&s_display_mux);
+  const int64_t now = esp_timer_get_time();
+  switch (event) {
+  case DISPLAY_HOMEKIT_PAIRING_STARTED:
+    if (setup_code && setup_code[0]) {
+      snprintf(s_display.hk_code, sizeof(s_display.hk_code), "%s", setup_code);
+      s_display.hk_pairing = true;
+      s_display.hk_until_us = now + HK_CODE_MAX_US;
+    }
+    break;
+  case DISPLAY_HOMEKIT_PAIRING_ENDED:
+    s_display.hk_pairing = false;
+    break;
+  case DISPLAY_HOMEKIT_PAIRED:
+    s_display.hk_pairing = false;
+    s_display.connect_anim = true;
+    break;
+  }
+  s_display.activity_us = now;
+  s_display.dirty = true;
+  taskEXIT_CRITICAL(&s_display_mux);
+
+  display_wake();
 }
 
 // ============================================================================
@@ -716,17 +1081,21 @@ void display_init(void *bus) {
   u8g2_ClearBuffer(&s_u8g2);
   u8g2_SendBuffer(&s_u8g2);
 
+  gfx_init(&s_u8g2);
+
   // Initialize state
   s_display.state = DISPLAY_STATE_STANDBY;
-  s_display.standby_since_us = esp_timer_get_time();
-  s_display.dirty = true;
+  s_display.activity_us = esp_timer_get_time();
 
-  // Register for RTSP events
+  // Register for playback events
   playback_events_register(on_playback_event, NULL);
 
-  // Start display refresh task. Left unpinned: SendBuffer blocks eight times a
-  // frame, and the audio core wakes every 5.8 ms, so affinity there is costly.
-  xTaskCreate(display_task, "display", 4096, NULL, 3, NULL);
+  // Start the display task, which runs the boot animation first. Left
+  // unpinned: SendBuffer blocks eight times a frame, and the audio core wakes
+  // every 5.8 ms, so affinity there is costly. The stack stays in internal RAM
+  // (xTaskCreate) as the project requires; it is larger than before for the
+  // screen renderers.
+  xTaskCreate(display_task, "display", 5120, NULL, 3, &s_task);
 
   ESP_LOGI(TAG, "OLED display initialized");
 }

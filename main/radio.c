@@ -967,4 +967,8 @@ bool radio_is_active(void) {
   return __atomic_load_n(&s_active, __ATOMIC_ACQUIRE);
 }
 
+bool radio_is_buffering(void) {
+  return __atomic_load_n(&s_active, __ATOMIC_ACQUIRE) && s_buffering;
+}
+
 size_t radio_current_station(void) { return s_current_station; }

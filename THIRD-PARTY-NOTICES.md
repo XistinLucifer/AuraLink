@@ -12,6 +12,7 @@ continue to apply.
 | --- | --- | --- |
 | [u8g2](https://github.com/olikraus/u8g2) by Oliver Kraus (git submodule) | `components/u8g2` | BSD-2-Clause |
 | [u8g2-hal-esp-idf](https://github.com/mkfrey/u8g2-hal-esp-idf) by Neil Kolban and Markus Frey | `components/u8g2-hal-esp-idf` | Apache-2.0 |
+| [Adafruit GFX Library](https://github.com/adafruit/Adafruit-GFX-Library) drawing algorithms and 5×7 font, ported to u8g2 | `components/display/display_gfx.c` | BSD-3-Clause (licence text in the file header) |
 | Resampler by David Bryant | `components/audio-resampler` | BSD-3-Clause |
 | TinyUSB descriptors by Ha Thach, adapted | `main/usb/usb_descriptors.c` | MIT |
 | TinyUSB configuration from Espressif, adapted | `main/usb/tusb_config.h` | Apache-2.0 |

@@ -7,6 +7,7 @@
 
 #if CONFIG_AURALINK_HOMEKIT
 
+#include "display.h"
 #include "esp_log.h"
 #include "homekit.h"
 #include "led.h"
@@ -30,6 +31,20 @@ static esp_err_t station_name(size_t index, char *name, size_t size) {
   return err;
 }
 
+static void on_pairing(homekit_pairing_event_t event, const char *setup_code) {
+  switch (event) {
+  case HOMEKIT_PAIRING_STARTED:
+    display_notify_homekit(DISPLAY_HOMEKIT_PAIRING_STARTED, setup_code);
+    break;
+  case HOMEKIT_PAIRING_ENDED:
+    display_notify_homekit(DISPLAY_HOMEKIT_PAIRING_ENDED, NULL);
+    break;
+  case HOMEKIT_PAIRED:
+    display_notify_homekit(DISPLAY_HOMEKIT_PAIRED, NULL);
+    break;
+  }
+}
+
 static const homekit_ops_t OPS = {
     .network_ready = wifi_is_connected,
     .station_count = radio_station_count,
@@ -42,6 +57,7 @@ static const homekit_ops_t OPS = {
     .set_brightness = led_set_brightness,
     .get_led_enabled = led_get_enabled,
     .set_led_enabled = led_set_enabled,
+    .pairing = on_pairing,
 };
 
 void homekit_glue_start(void) {

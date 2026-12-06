@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "audio_receiver.h"
+#include "display.h"
 #include "esp_log.h"
 #include "ptp_clock.h"
 
@@ -121,6 +122,9 @@ void rtsp_conn_set_volume(rtsp_conn_t *conn, float volume_db) {
     conn->volume_q15 = (int32_t)(curved * 32768.0f);
   }
 
+  // Show the sender's volume on the OLED. Only records the value and wakes the
+  // display task, so it is safe on the RTSP task.
+  display_notify_volume_db(volume_db);
 }
 
 int32_t rtsp_conn_get_volume_q15(rtsp_conn_t *conn) {
