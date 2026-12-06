@@ -716,6 +716,7 @@ static void enter_screen(screen_t screen) {
   const screen_t previous = s_task_state.screen;
   s_task_state.screen = screen;
   s_task_state.next_us = 0;
+  s_shadow_valid = false; // repaint the whole panel on a change of screen
 
   // The volume overlay is transparent to animations underneath it, which
   // carry on from the frame they were on.
@@ -742,6 +743,10 @@ static void enter_screen(screen_t screen) {
 static void draw_screen(const view_t *view, int64_t now) {
   int delay_ms = 0;
   s_task_state.next_us = INT64_MAX;
+
+  // Whatever the previous screen left in the buffer must not show through. The
+  // screens mostly clear it themselves; doing it here covers every one.
+  u8g2_ClearBuffer(&s_u8g2);
 
   switch (s_task_state.screen) {
   case SCREEN_BOOT:

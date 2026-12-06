@@ -18,6 +18,19 @@ static uint8_t gpio_cb(u8x8_t *u8x8, uint8_t msg, uint8_t arg, void *p) {
 }
 
 static u8g2_t g_u8g2;
+
+// The firmware clears the frame buffer before every frame it draws, so a screen
+// must not rely on pixels left by its previous frame. Do the same here.
+#define CLEARED(call) (u8g2_ClearBuffer(&g_u8g2), call)
+#define screen_boot_step(s, d) CLEARED(screen_boot_step(s, d))
+#define screen_paired_step(s, d) CLEARED(screen_paired_step(s, d))
+#define screen_idle() CLEARED(screen_idle())
+#define screen_dino_frame(r) CLEARED(screen_dino_frame(r))
+#define screen_homekit_code_frame(f, c) CLEARED(screen_homekit_code_frame(f, c))
+#define screen_radio_connecting_frame(f) CLEARED(screen_radio_connecting_frame(f))
+#define screen_setup_frame(f) CLEARED(screen_setup_frame(f))
+#define screen_standby_frame(f) CLEARED(screen_standby_frame(f))
+#define screen_volume(p) CLEARED(screen_volume(p))
 static FILE *g_out;
 
 static void emit(void) {
