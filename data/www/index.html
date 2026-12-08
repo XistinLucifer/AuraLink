@@ -90,16 +90,71 @@
 
         <!-- Overview -->
         <section class="view active" id="view-overview">
-            <div class="card now-playing-card">
-                <div class="now-playing-layout">
-                    <div class="now-playing-info">
-                        <h2>Now playing</h2>
-                        <p id="np-title" style="margin:8px 0 4px;font-size:19px;font-weight:650">Nothing playing</p>
-                        <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
+            <div class="stats-grid">
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-wifi"/></svg></span>Network</div>
+                    <div class="stat-value" id="stat-network">Checking…</div>
+                    <div class="stat-foot" id="stat-network-detail">Wi-Fi connection</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-device"/></svg></span>Uptime</div>
+                    <div class="stat-value" id="stat-uptime">—</div>
+                    <div class="stat-foot">Since last restart</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-bars"/></svg></span>Internal RAM free</div>
+                    <div class="stat-value" id="stat-internal-free">—</div>
+                    <div class="stat-foot" id="stat-internal-min">Minimum since boot: —</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-display"/></svg></span>PSRAM free</div>
+                    <div class="stat-value" id="stat-spiram-free">—</div>
+                    <div class="stat-foot" id="stat-spiram-total">Available capacity: —</div>
+                </article>
+            </div>
+
+            <div class="overview-grid">
+                <div class="card memory-card">
+                    <div class="section-heading">
+                        <div><h2>Memory usage</h2><p class="hint">Live ESP32-S3 heap statistics, refreshed every 5 seconds.</p></div>
+                        <span class="live-pill"><i></i>Live</span>
                     </div>
-                    <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
+                    <div class="memory-block">
+                        <div class="memory-heading"><div><b>Internal RAM</b><span>Used by tasks, DMA and system services</span></div><strong id="internal-percent">—</strong></div>
+                        <div class="memory-track"><div class="memory-fill" id="internal-bar"></div></div>
+                        <div class="memory-values"><span id="internal-used">Used: —</span><span id="internal-free">Free: —</span></div>
+                    </div>
+                    <div class="memory-block">
+                        <div class="memory-heading"><div><b>External PSRAM</b><span>Large external memory pool</span></div><strong id="spiram-percent">—</strong></div>
+                        <div class="memory-track"><div class="memory-fill psram-fill" id="spiram-bar"></div></div>
+                        <div class="memory-values"><span id="spiram-used">Used: —</span><span id="spiram-free">Free: —</span></div>
+                    </div>
+                    <div class="memory-note" id="memory-note">Waiting for memory information…</div>
+                </div>
+
+                <div class="card now-playing-card">
+                    <div class="section-heading"><div><h2>Now playing</h2><p class="hint">Current audio output</p></div><span class="playing-indicator" id="playing-indicator">Idle</span></div>
+                    <div class="now-playing-layout">
+                        <div class="now-playing-info">
+                            <p id="np-title" class="track-title">Nothing playing</p>
+                            <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
+                        </div>
+                        <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
+                    </div>
                 </div>
             </div>
+
+            <div class="card system-card">
+                <div class="section-heading"><div><h2>Device overview</h2><p class="hint">Receiver and firmware details</p></div></div>
+                <div class="system-grid">
+                    <div><span>Device name</span><b id="overview-device-name">AuraLink</b></div>
+                    <div><span>IP address</span><b id="overview-ip">—</b></div>
+                    <div><span>Firmware</span><b id="overview-firmware">—</b></div>
+                    <div><span>Largest internal block</span><b id="overview-largest-block">—</b></div>
+                    <div><span>Reset reason</span><b id="overview-reset">—</b></div>
+                </div>
+            </div>
+
             <div class="card restart-card">
                 <div><h2>Restart device</h2><p class="hint" style="margin:0">Needed after changing Wi-Fi or the AirPlay device name.</p></div>
                 <button type="button" class="btn ghost" onclick="restartDevice()"><svg class="ico"><use href="#i-restart"/></svg>Restart</button>
@@ -566,6 +621,58 @@
         image.alt = (playback.title || 'Current track') + ' album artwork';
     }
 
+    function formatBytes(bytes) {
+        if (!Number.isFinite(Number(bytes))) return '—';
+        var value = Math.max(0, Number(bytes));
+        if (value < 1024) return value + ' B';
+        if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
+        return (value / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function setMemoryBar(prefix, free, total) {
+        var hasTotal = Number(total) > 0;
+        var freeBytes = Math.max(0, Number(free) || 0);
+        var totalBytes = Number(total) || 0;
+        var used = hasTotal ? Math.max(0, totalBytes - freeBytes) : 0;
+        var percent = hasTotal ? Math.max(0, Math.min(100, used / totalBytes * 100)) : 0;
+        document.getElementById(prefix + '-percent').textContent = hasTotal ? percent.toFixed(1) + '% used' : 'N/A';
+        document.getElementById(prefix + '-bar').style.width = hasTotal ? percent.toFixed(1) + '%' : '0%';
+        document.getElementById(prefix + '-used').textContent = 'Used: ' + (hasTotal ? formatBytes(used) : 'Unavailable');
+        document.getElementById(prefix + '-free').textContent = 'Free: ' + (hasTotal ? formatBytes(freeBytes) : formatBytes(freeBytes));
+    }
+
+    function renderSystemInfo(info) {
+        var internalFree = Number(info.internal_free) || 0;
+        var internalTotal = Number(info.internal_total) || 0;
+        var spiramFree = Number(info.spiram_free) || 0;
+        var spiramTotal = Number(info.spiram_total) || 0;
+        document.getElementById('stat-network').textContent = info.wifi_connected ? 'Connected' : 'Offline';
+        document.getElementById('stat-network-detail').textContent = info.wifi_ssid || info.ip || 'Wi-Fi connection';
+        document.getElementById('stat-uptime').textContent = formatUptime(info.uptime_s);
+        document.getElementById('stat-internal-free').textContent = formatBytes(internalFree);
+        document.getElementById('stat-internal-min').textContent = 'Low-water mark: ' + formatBytes(info.internal_min_free);
+        document.getElementById('stat-spiram-free').textContent = spiramTotal ? formatBytes(spiramFree) : 'Not detected';
+        document.getElementById('stat-spiram-total').textContent = spiramTotal ? 'of ' + formatBytes(spiramTotal) : 'No external PSRAM';
+        setMemoryBar('internal', internalFree, internalTotal);
+        setMemoryBar('spiram', spiramFree, spiramTotal);
+        document.getElementById('memory-note').textContent = internalTotal
+            ? 'Internal RAM is the critical pool for real-time tasks and DMA. The low-water mark shows the tightest point since boot.'
+            : 'Memory capacity details are not available from this firmware build.';
+        document.getElementById('overview-device-name').textContent = info.device_name || 'AuraLink';
+        document.getElementById('overview-ip').textContent = info.ip || '—';
+        document.getElementById('overview-firmware').textContent = info.firmware_version || '—';
+        document.getElementById('overview-largest-block').textContent = formatBytes(info.internal_largest);
+        document.getElementById('overview-reset').textContent = (info.reset_reason || '—').replace(/_/g, ' ');
+    }
+
+    function formatUptime(seconds) {
+        var value = Math.max(0, Number(seconds) || 0);
+        var days = Math.floor(value / 86400);
+        var hours = Math.floor((value % 86400) / 3600);
+        var minutes = Math.floor((value % 3600) / 60);
+        return (days ? days + 'd ' : '') + hours + 'h ' + minutes + 'm';
+    }
+
     async function refreshStatus() {
         try {
             var results = await Promise.all([
@@ -573,6 +680,7 @@
                 getJSON('/api/status')
             ]);
             deviceInfo = results[0].info || {};
+            renderSystemInfo(deviceInfo);
             var playback = results[1] || {};
             if (document.getElementById('view-radio').classList.contains('active')) {
                 radioPlaying = playback.source === 'radio';
@@ -593,9 +701,11 @@
                     ? 'Track and artist appear here during playback.'
                     : 'Artist information unavailable.');
             refreshArtwork(playback);
+            document.getElementById('playing-indicator').textContent = playback.state === 'idle' ? 'Idle' : (playback.source || 'Playing');
             summary();
         } catch (err) {
             document.getElementById('np-title').textContent = 'Status unavailable';
+            document.getElementById('memory-note').textContent = 'Could not load device statistics. Check the receiver connection.';
             document.getElementById('np-artist').textContent =
                 'Could not reach the receiver. Check its network connection.';
             document.getElementById('np-artwork').classList.add('hidden');
