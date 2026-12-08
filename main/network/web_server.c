@@ -1490,6 +1490,12 @@ static esp_err_t system_info_handler(httpd_req_t *req) {
    * since boot, which is what shows whether a board has headroom. */
   cJSON_AddNumberToObject(info, "internal_free",
                           heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(info, "internal_total",
+                          heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(info, "spiram_free",
+                          heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  cJSON_AddNumberToObject(info, "spiram_total",
+                          heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
   cJSON_AddNumberToObject(info, "internal_min_free",
                           heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
   cJSON_AddNumberToObject(
