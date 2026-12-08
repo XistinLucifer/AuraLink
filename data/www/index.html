@@ -26,12 +26,6 @@
         .console-output .console-W { color: #d29922; }
         .console-output .console-I { color: #3fb950; }
         .console-output .console-D, .console-output .console-V { color: #6e7681; }
-        .led-brightness-row { display: flex; align-items: center; gap: 14px; }
-        .led-brightness-row input[type="range"] { flex: 1; accent-color: var(--accent); }
-        .led-brightness-value { min-width: 48px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-        .led-brightness-status { min-height: 1em; }
-        .led-brightness-status.error { color: #b03b47; }
-        .led-brightness-status.success { color: #24854b; }
         .radio-stations { display: grid; gap: 10px; margin: 18px 0; }
         .radio-station { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
         .radio-station-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
@@ -216,18 +210,7 @@
                     <button type="submit" class="btn">Save device</button>
                 </form>
             </div>
-            <div class="card">
-                <h2>Status LED brightness</h2>
-                <p class="hint">Adjust the brightness of the device status LED.</p>
-                <div class="field">
-                    <label for="led-brightness">Brightness <span id="led-brightness-value" class="led-brightness-value">--%</span></label>
-                    <div class="led-brightness-row">
-                        <input type="range" id="led-brightness" min="0" max="255" step="1" disabled aria-describedby="led-brightness-help led-brightness-status">
-                    </div>
-                    <p class="small" id="led-brightness-help">Changes are applied and saved when you release the slider. Set to 0% to turn the status LED off.</p>
-                    <p class="small led-brightness-status" id="led-brightness-status" aria-live="polite"></p>
-                </div>
-            </div>
+
 
         </section>
 
@@ -255,7 +238,6 @@
     var logPartial = '';
     var logLineCount = 0;
     var logFollow = true;
-    var ledBrightness = null;
     var radioStations = [];
     var editingRadioIndex = -1;
     var radioCurrent = -1;
@@ -491,65 +473,6 @@
         state.className = 'logs-state ' + (connected ? 'connected' : 'disconnected');
     }
 
-    function setLedBrightnessStatus(text, type) {
-        var status = document.getElementById('led-brightness-status');
-        status.textContent = text;
-        status.className = 'small led-brightness-status' + (type ? ' ' + type : '');
-    }
-
-    function renderLedBrightness() {
-        var brightness = Number(document.getElementById('led-brightness').value);
-        document.getElementById('led-brightness-value').textContent =
-            Math.round(brightness * 100 / 255) + '%';
-    }
-
-    async function loadLedBrightness() {
-        var slider = document.getElementById('led-brightness');
-        slider.disabled = true;
-        setLedBrightnessStatus('Loading brightness…');
-        try {
-            var data = await getJSON('/api/led/brightness');
-            var value = Number(data.brightness);
-            if (!data.success || !Number.isInteger(value) || value < 0 || value > 255) {
-                throw new Error(data.error || 'Invalid brightness value.');
-            }
-            ledBrightness = value;
-            slider.value = String(value);
-            renderLedBrightness();
-            slider.disabled = false;
-            setLedBrightnessStatus('');
-        } catch (err) {
-            setLedBrightnessStatus('Could not load LED brightness: ' + err.message, 'error');
-        }
-    }
-
-    async function saveLedBrightness() {
-        if (ledBrightness === null) return;
-        var slider = document.getElementById('led-brightness');
-        var value = Number(slider.value);
-        slider.disabled = true;
-        setLedBrightnessStatus('Saving…');
-        try {
-            var response = await fetch('/api/led/brightness', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ brightness: value })
-            });
-            var data = await response.json();
-            if (!response.ok || !data.success) {
-                throw new Error(data.error || 'Save failed.');
-            }
-            ledBrightness = value;
-            setLedBrightnessStatus('Saved.', 'success');
-        } catch (err) {
-            slider.value = String(ledBrightness);
-            renderLedBrightness();
-            setLedBrightnessStatus('Could not save LED brightness: ' + err.message, 'error');
-        } finally {
-            slider.disabled = false;
-        }
-    }
-
     function appendLogs(chunk) {
         var output = document.getElementById('console-output');
         var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
@@ -691,7 +614,6 @@
         if (view === 'logs') connectLogs();
         else disconnectLogs();
         if (view === 'radio') loadRadioStations();
-        if (view === 'audio') loadLedBrightness();
         try { history.replaceState(null, '', '#' + view); } catch (_) {}
         window.scrollTo(0, 0);
     }
@@ -774,11 +696,6 @@
             else connectLogs();
         }
     });
-    document.getElementById('led-brightness').addEventListener('input', function () {
-        renderLedBrightness();
-        setLedBrightnessStatus('Release to save.');
-    });
-    document.getElementById('led-brightness').addEventListener('change', saveLedBrightness);
     show(location.hash.slice(1) || (location.pathname === '/network' ? 'wifi' : 'overview'));
 </script>
 
