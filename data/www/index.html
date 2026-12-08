@@ -81,7 +81,6 @@
             <button type="button" class="nav-item" data-view="radio"><svg class="ico"><use href="#i-audio"/></svg>Internet radio</button>
             <button type="button" class="nav-item" data-view="wifi"><svg class="ico"><use href="#i-wifi"/></svg>Wi-Fi</button>
             <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio output</button>
-            <button type="button" class="nav-item" data-view="device"><svg class="ico"><use href="#i-device"/></svg>Device</button>
             <button type="button" class="nav-item" data-view="display"><svg class="ico"><use href="#i-display"/></svg>Display</button>
             <button type="button" class="nav-item" data-view="logs"><svg class="ico"><use href="#i-terminal"/></svg>Console logs</button>
         </nav>
@@ -92,7 +91,6 @@
             <h1 id="view-title">Overview</h1>
             <div class="meta">
                 <div><span>Device</span><b id="device-hostname">AuraLink</b></div>
-                <div><span>Protocol</span><b>AirPlay 2</b></div>
             </div>
         </div>
 
@@ -206,10 +204,6 @@
                 </div>
                 <p class="small">SCK / MCLK: GPIO 8. OLED: SDA GPIO 1, SCL GPIO 2. Change pin assignments in the GitHub Actions build defaults before building.</p>
             </div>
-        </section>
-
-        <!-- Device -->
-        <section class="view" id="view-device">
             <div class="card">
                 <h2>Device name</h2>
                 <p class="hint">The name shown in the AirPlay list on your iPhone, iPad or Mac.</p>
@@ -234,6 +228,7 @@
                     <p class="small led-brightness-status" id="led-brightness-status" aria-live="polite"></p>
                 </div>
             </div>
+
         </section>
 
         <!-- OLED display -->
@@ -252,7 +247,7 @@
 </div>
 
 <script>
-    var TITLES = { overview: 'Overview', radio: 'Internet radio', wifi: 'Wi-Fi settings', audio: 'Audio output', device: 'Device', display: 'OLED display', logs: 'Console logs' };
+    var TITLES = { overview: 'Overview', radio: 'Internet radio', wifi: 'Wi-Fi settings', audio: 'Audio output', display: 'OLED display', logs: 'Console logs' };
     var deviceInfo = {};
     var artworkVersion = null;
     var logSocket = null;
@@ -696,7 +691,7 @@
         if (view === 'logs') connectLogs();
         else disconnectLogs();
         if (view === 'radio') loadRadioStations();
-        if (view === 'device') loadLedBrightness();
+        if (view === 'audio') loadLedBrightness();
         try { history.replaceState(null, '', '#' + view); } catch (_) {}
         window.scrollTo(0, 0);
     }
