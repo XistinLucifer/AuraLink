@@ -72,9 +72,8 @@
         </div>
         <nav class="nav" id="nav">
             <button type="button" class="nav-item active" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg>Overview</button>
-            <button type="button" class="nav-item" data-view="radio"><svg class="ico"><use href="#i-audio"/></svg>Internet radio</button>
             <button type="button" class="nav-item" data-view="wifi"><svg class="ico"><use href="#i-wifi"/></svg>Wi-Fi</button>
-            <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio output</button>
+            <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio</button>
             <button type="button" class="nav-item" data-view="display"><svg class="ico"><use href="#i-display"/></svg>Display</button>
             <button type="button" class="nav-item" data-view="logs"><svg class="ico"><use href="#i-terminal"/></svg>Console logs</button>
         </nav>
@@ -161,36 +160,6 @@
             </div>
         </section>
 
-        <!-- Internet radio -->
-        <section class="view" id="view-radio">
-            <div class="card">
-                <h2>Internet radio</h2>
-                <p class="hint">HTTPS MP3 streams play at a fixed output level. Active AirPlay playback takes priority.</p>
-                <p id="radio-state" class="radio-state" aria-live="polite">Radio stopped.</p>
-                <div id="radio-stations" class="radio-stations" aria-label="Saved radio stations"></div>
-                <div class="radio-station-actions">
-                    <button type="button" class="btn" onclick="showRadioEditor(-1)">Add station</button>
-                    <button type="button" class="btn ghost" onclick="stopRadio()">Stop</button>
-                </div>
-                <div id="radio-editor" class="radio-editor" hidden>
-                    <form id="radio-form" onsubmit="saveRadioStation(event)">
-                        <div class="field">
-                            <label for="radio-name">Station name</label>
-                            <input id="radio-name" name="radio_name" maxlength="63" required>
-                        </div>
-                        <div class="field">
-                            <label for="radio-url">HTTPS stream URL</label>
-                            <input id="radio-url" name="radio_url" type="url" maxlength="255" placeholder="https://example.net/live.mp3" required>
-                        </div>
-                        <div class="radio-station-actions">
-                            <button type="submit" class="btn">Save station</button>
-                            <button type="button" class="btn ghost" onclick="hideRadioEditor()">Cancel</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </section>
-
         <!-- Wi-Fi -->
         <section class="view" id="view-wifi">
             <div class="card">
@@ -234,6 +203,32 @@
 
         <!-- Audio -->
         <section class="view" id="view-audio">
+            <div class="card">
+                <h2>Radio</h2>
+                <p class="hint">HTTPS MP3 streams play at a fixed output level. Active AirPlay playback takes priority.</p>
+                <p id="radio-state" class="radio-state" aria-live="polite">Radio stopped.</p>
+                <div id="radio-stations" class="radio-stations" aria-label="Saved radio stations"></div>
+                <div class="radio-station-actions">
+                    <button type="button" class="btn" onclick="showRadioEditor(-1)">Add station</button>
+                    <button type="button" class="btn ghost" onclick="stopRadio()">Stop</button>
+                </div>
+                <div id="radio-editor" class="radio-editor" hidden>
+                    <form id="radio-form" onsubmit="saveRadioStation(event)">
+                        <div class="field">
+                            <label for="radio-name">Station name</label>
+                            <input id="radio-name" name="radio_name" maxlength="63" required>
+                        </div>
+                        <div class="field">
+                            <label for="radio-url">HTTPS stream URL</label>
+                            <input id="radio-url" name="radio_url" type="url" maxlength="255" placeholder="https://example.net/live.mp3" required>
+                        </div>
+                        <div class="radio-station-actions">
+                            <button type="submit" class="btn">Save station</button>
+                            <button type="button" class="btn ghost" onclick="hideRadioEditor()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
             <div class="card">
                 <h2>I2S pins</h2>
                 <p class="hint">PCM5102A I²S connections for this ESP32-S3 build. These pins are fixed in the firmware configuration.</p>
@@ -285,7 +280,7 @@
 </div>
 
 <script>
-    var TITLES = { overview: 'Overview', radio: 'Internet radio', wifi: 'Wi-Fi settings', audio: 'Audio output', display: 'OLED display', logs: 'Console logs' };
+    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'OLED display', logs: 'Console logs' };
     var deviceInfo = {};
     var artworkVersion = null;
     var logSocket = null;
@@ -682,7 +677,7 @@
             deviceInfo = results[0].info || {};
             renderSystemInfo(deviceInfo);
             var playback = results[1] || {};
-            if (document.getElementById('view-radio').classList.contains('active')) {
+            if (document.getElementById('view-audio').classList.contains('active')) {
                 radioPlaying = playback.source === 'radio';
                 renderRadioStations(radioCurrent, radioPlaying);
                 setRadioState(radioPlaying
@@ -723,7 +718,7 @@
         document.getElementById('view-title').textContent = TITLES[view];
         if (view === 'logs') connectLogs();
         else disconnectLogs();
-        if (view === 'radio') loadRadioStations();
+        if (view === 'audio') loadRadioStations();
         try { history.replaceState(null, '', '#' + view); } catch (_) {}
         window.scrollTo(0, 0);
     }
