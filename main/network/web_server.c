@@ -264,16 +264,16 @@ typedef struct {
 } static_file_t;
 
 static const static_file_t STATIC_FILES[] = {
-    {"/", "/spiffs/www/index.html", "text/html"},
+    {"/", "/spiffs/index.html", "text/html"},
     // Playback and audio settings are on the main page now.
-    {"/config", "/spiffs/www/index.html", "text/html"},
-    {"/network", "/spiffs/www/index.html", "text/html"},
+    {"/config", "/spiffs/index.html", "text/html"},
+    {"/network", "/spiffs/index.html", "text/html"},
     // Keep legacy UI URLs on the single-page interface.
-    {"/speedtest", "/spiffs/www/index.html", "text/html"},
-    {"/logs", "/spiffs/www/index.html", "text/html"},
-    {"/app.css", "/spiffs/www/app.css", "text/css; charset=utf-8"},
-    {"/style.css", "/spiffs/www/style.css", "text/css; charset=utf-8"},
-    {"/shell.js", "/spiffs/www/shell.js", "text/javascript; charset=utf-8"},
+    {"/speedtest", "/spiffs/index.html", "text/html"},
+    {"/logs", "/spiffs/index.html", "text/html"},
+    {"/app.css", "/spiffs/app.css", "text/css; charset=utf-8"},
+    {"/style.css", "/spiffs/style.css", "text/css; charset=utf-8"},
+    {"/shell.js", "/spiffs/shell.js", "text/javascript; charset=utf-8"},
 };
 
 static esp_err_t static_file_handler(httpd_req_t *req) {
@@ -2381,7 +2381,7 @@ static esp_err_t hf1_send_result(httpd_req_t *req, esp_err_t err) {
  * offers to swap between the bases that are present. A board only ever runs
  * one at a time, so there is no reason to ship the machinery twice. */
 static esp_err_t hf_page_handler(httpd_req_t *req) {
-  return serve_spiffs_file(req, "/spiffs/www/hf.html", "text/html");
+  return serve_spiffs_file(req, "/spiffs/hf.html", "text/html");
 }
 
 static esp_err_t hf1_get_handler(httpd_req_t *req) {
@@ -2914,7 +2914,7 @@ static bool eqb_preamp_db(float *db) {
 #define BQ_POST_MAX 6144
 
 static esp_err_t bq_page_handler(httpd_req_t *req) {
-  return serve_spiffs_file(req, "/spiffs/www/bq.html", "text/html");
+  return serve_spiffs_file(req, "/spiffs/bq.html", "text/html");
 }
 
 static cJSON *bq_to_json(const tas58xx_bq_t *bq) {
