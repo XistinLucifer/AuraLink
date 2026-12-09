@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#eeeff4">
+    <title>AuraLink Configuration</title>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        .now-playing-layout { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+        .now-playing-info { min-width: 0; flex: 1; }
+        .now-playing-art { display: block; width: 156px; height: 156px; flex: none; object-fit: cover; border-radius: 20px; box-shadow: 0 8px 22px rgba(70, 60, 140, .14); }
+        .wifi-scan-tools, .logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .wifi-networks { display: grid; gap: 8px; margin-top: 14px; }
+        .wifi-network { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+        .wifi-network:hover { border-color: var(--accent); background: #fff; }
+        .wifi-network:disabled { cursor: default; opacity: .7; }
+        .wifi-network-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+        .wifi-network-meta { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+        .wifi-scan-status, .logs-state { color: var(--muted); font-size: 13px; }
+        .logs-toolbar { justify-content: space-between; margin-bottom: 14px; }
+        .logs-state.connected { color: #24854b; }
+        .logs-state.disconnected { color: #b03b47; }
+        .console-output { height: min(52vh, 520px); min-height: 240px; overflow: auto; padding: 14px 16px; border-radius: 18px; background: #0d1117; color: #c9d1d9; font: 12px/1.6 'SF Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .console-output .console-E { color: #f85149; }
+        .console-output .console-W { color: #d29922; }
+        .console-output .console-I { color: #3fb950; }
+        .console-output .console-D, .console-output .console-V { color: #6e7681; }
+        .radio-stations { display: grid; gap: 10px; margin: 18px 0; }
+        .radio-station { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+        .radio-station-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+        .radio-station-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .radio-editor { border-top: 1px solid var(--line); padding-top: 16px; }
+        .radio-editor[hidden] { display: none; }
+        .radio-state { min-height: 1.2em; color: var(--muted); }
+        .radio-state.error { color: #b03b47; }
+        @media (max-width: 520px) {
+            .now-playing-layout { gap: 14px; }
+            .now-playing-art { width: 104px; height: 104px; border-radius: 16px; }
+            .radio-station { align-items: flex-start; flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- icons -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="10" rx="2" fill="currentColor"/><rect x="13" y="3" width="8" height="6" rx="2" fill="currentColor"/><rect x="3" y="15" width="8" height="6" rx="2" fill="currentColor"/><rect x="13" y="11" width="8" height="10" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="14" r="3.2" fill="currentColor"/><circle cx="12" cy="7" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><path d="M6 14v4M10 6v12M14 10v8M18 4v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m7 9 3 3-3 3M12 15h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- Restart banner (hidden until a save occurs) -->
+<div id="restart-banner" class="hidden">
+    <div class="banner-in">
+        <span id="banner-text">Changes saved. A restart is required to apply them.</span>
+        <button id="banner-btn" type="button" onclick="restartDevice()">Restart now</button>
+    </div>
+</div>
+
+<div class="app">
+
+    <aside class="side">
+        <div class="brand">
+            <div class="brand-mark"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14c2.5-8 5-8 7.500 0s5 8 7.500 0 4-6 6.500-3"/></svg></div>
+            <div class="brand-name">AuraLink</div>
+        </div>
+        <nav class="nav" id="nav">
+            <button type="button" class="nav-item active" data-view="overview"><svg class="ico"><use href="#i-grid"/></svg>Overview</button>
+            <button type="button" class="nav-item" data-view="wifi"><svg class="ico"><use href="#i-wifi"/></svg>Wi-Fi</button>
+            <button type="button" class="nav-item" data-view="audio"><svg class="ico"><use href="#i-audio"/></svg>Audio</button>
+            <button type="button" class="nav-item" data-view="display"><svg class="ico"><use href="#i-display"/></svg>Display</button>
+            <button type="button" class="nav-item" data-view="logs"><svg class="ico"><use href="#i-terminal"/></svg>Console logs</button>
+        </nav>
+    </aside>
+
+    <main class="main">
+        <div class="top">
+            <h1 id="view-title">Overview</h1>
+            <div class="meta">
+                <div><span>Device</span><b id="device-hostname">AuraLink</b></div>
+            </div>
+        </div>
+
+        <!-- Overview -->
+        <section class="view active" id="view-overview">
+            <div class="stats-grid">
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-wifi"/></svg></span>Network</div>
+                    <div class="stat-value" id="stat-network">Checking…</div>
+                    <div class="stat-foot" id="stat-network-detail">Wi-Fi connection</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-device"/></svg></span>Uptime</div>
+                    <div class="stat-value" id="stat-uptime">—</div>
+                    <div class="stat-foot">Since last restart</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-bars"/></svg></span>Internal RAM free</div>
+                    <div class="stat-value" id="stat-internal-free">—</div>
+                    <div class="stat-foot" id="stat-internal-min">Minimum since boot: —</div>
+                </article>
+                <article class="stat-card">
+                    <div class="stat-label"><span class="stat-icon"><svg class="ico"><use href="#i-display"/></svg></span>PSRAM free</div>
+                    <div class="stat-value" id="stat-spiram-free">—</div>
+                    <div class="stat-foot" id="stat-spiram-total">Available capacity: —</div>
+                </article>
+            </div>
+
+            <div class="overview-grid">
+                <div class="card memory-card">
+                    <div class="section-heading">
+                        <div><h2>Memory usage</h2><p class="hint">Live ESP32-S3 heap statistics, refreshed every 5 seconds.</p></div>
+                        <span class="live-pill"><i></i>Live</span>
+                    </div>
+                    <div class="memory-block">
+                        <div class="memory-heading"><div><b>Internal RAM</b><span>Used by tasks, DMA and system services</span></div><strong id="internal-percent">—</strong></div>
+                        <div class="memory-track"><div class="memory-fill" id="internal-bar"></div></div>
+                        <div class="memory-values"><span id="internal-used">Used: —</span><span id="internal-free">Free: —</span></div>
+                    </div>
+                    <div class="memory-block">
+                        <div class="memory-heading"><div><b>External PSRAM</b><span>Large external memory pool</span></div><strong id="spiram-percent">—</strong></div>
+                        <div class="memory-track"><div class="memory-fill psram-fill" id="spiram-bar"></div></div>
+                        <div class="memory-values"><span id="spiram-used">Used: —</span><span id="spiram-free">Free: —</span></div>
+                    </div>
+                    <div class="memory-note" id="memory-note">Waiting for memory information…</div>
+                </div>
+
+                <div class="card now-playing-card">
+                    <div class="section-heading"><div><h2>Now playing</h2><p class="hint">Current audio output</p></div><span class="playing-indicator" id="playing-indicator">Idle</span></div>
+                    <div class="now-playing-layout">
+                        <div class="now-playing-info">
+                            <p id="np-title" class="track-title">Nothing playing</p>
+                            <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
+                        </div>
+                        <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" id="soil-card" hidden>
+                <div class="section-heading"><div><h2>Plant soil</h2><p class="hint">Snake plant moisture, read every 10 minutes</p></div><span class="playing-indicator" id="soil-badge">—</span></div>
+                <p id="soil-value" class="track-title">—</p>
+                <p id="soil-detail" class="hint" aria-live="polite"></p>
+                <div class="radio-station-actions">
+                    <button type="button" class="btn" onclick="soilPost({action: 'read'})">Read now</button>
+                    <button type="button" class="btn ghost" onclick="soilCalibrate('dry')">Set dry point</button>
+                    <button type="button" class="btn ghost" onclick="soilCalibrate('wet')">Set wet point</button>
+                </div>
+                <div class="field">
+                    <label for="soil-alert">Water when moisture is at or below (%)</label>
+                    <input id="soil-alert" type="number" min="5" max="80" onchange="soilPost({alert_percent: Number(this.value)})">
+                </div>
+            </div>
+
+            <div class="card system-card">
+                <div class="section-heading"><div><h2>Device overview</h2><p class="hint">Receiver and firmware details</p></div></div>
+                <div class="system-grid">
+                    <div><span>Device name</span><b id="overview-device-name">AuraLink</b></div>
+                    <div><span>IP address</span><b id="overview-ip">—</b></div>
+                    <div><span>Firmware</span><b id="overview-firmware">—</b></div>
+                    <div><span>Largest internal block</span><b id="overview-largest-block">—</b></div>
+                    <div><span>Reset reason</span><b id="overview-reset">—</b></div>
+                </div>
+            </div>
+
+            <div class="card restart-card">
+                <div><h2>Restart device</h2><p class="hint" style="margin:0">Needed after changing Wi-Fi or the AirPlay device name.</p></div>
+                <button type="button" class="btn ghost" onclick="restartDevice()"><svg class="ico"><use href="#i-restart"/></svg>Restart</button>
+            </div>
+        </section>
+
+        <!-- Wi-Fi -->
+        <section class="view" id="view-wifi">
+            <div class="card">
+                <h2>Wi-Fi network</h2>
+                <p class="hint">2.4 GHz only. The board cannot use 5 GHz networks.</p>
+                <div class="wifi-scan-tools">
+                    <button type="button" class="btn ghost" id="wifi-scan-button" onclick="scanWifi()">Scan networks</button>
+                    <span id="wifi-scan-status" class="wifi-scan-status" aria-live="polite"></span>
+                </div>
+                <div id="wifi-networks" class="wifi-networks" aria-label="Available Wi-Fi networks"></div>
+                <form onsubmit="saveSection(event, 'wifi')">
+                    <div class="field">
+                        <label>Network name (SSID)</label>
+                        <input type="text" name="ssid" required autocomplete="off" autocapitalize="off">
+                    </div>
+                    <div class="field">
+                        <label>Password</label>
+                        <input type="password" name="password" autocomplete="off">
+                    </div>
+                    <button type="submit" class="btn">Save Wi-Fi</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- System logs -->
+        <section class="view" id="view-logs">
+            <div class="card">
+                <div class="logs-toolbar">
+                    <div>
+                        <h2>Console logs</h2>
+                        <p class="hint" style="margin:4px 0 0">Live device messages. The stream connects while this page is open.</p>
+                    </div>
+                    <div class="wifi-scan-tools">
+                        <span id="logs-state" class="logs-state disconnected" aria-live="polite">Disconnected</span>
+                        <button type="button" class="btn ghost" onclick="clearLogs()">Clear</button>
+                    </div>
+                </div>
+                <div id="console-output" class="console-output" role="log" aria-live="off"></div>
+            </div>
+        </section>
+
+        <!-- Audio -->
+        <section class="view" id="view-audio">
+            <div class="card">
+                <h2>Radio</h2>
+                <p class="hint">HTTPS MP3 streams play at a fixed output level. Active AirPlay playback takes priority.</p>
+                <p id="radio-state" class="radio-state" aria-live="polite">Radio stopped.</p>
+                <div id="radio-stations" class="radio-stations" aria-label="Saved radio stations"></div>
+                <div class="radio-station-actions">
+                    <button type="button" class="btn" onclick="showRadioEditor(-1)">Add station</button>
+                    <button type="button" class="btn ghost" onclick="stopRadio()">Stop</button>
+                </div>
+                <div id="radio-editor" class="radio-editor" hidden>
+                    <form id="radio-form" onsubmit="saveRadioStation(event)">
+                        <div class="field">
+                            <label for="radio-name">Station name</label>
+                            <input id="radio-name" name="radio_name" maxlength="63" required>
+                        </div>
+                        <div class="field">
+                            <label for="radio-url">HTTPS stream URL</label>
+                            <input id="radio-url" name="radio_url" type="url" maxlength="255" placeholder="https://example.net/live.mp3" required>
+                        </div>
+                        <div class="radio-station-actions">
+                            <button type="submit" class="btn">Save station</button>
+                            <button type="button" class="btn ghost" onclick="hideRadioEditor()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <div class="card">
+                <h2>I2S pins</h2>
+                <p class="hint">PCM5102A I²S connections for this ESP32-S3 build. These pins are fixed in the firmware configuration.</p>
+                <div class="row3 field">
+                    <div>
+                        <label>BCK pin</label>
+                        <input type="number" value="11" readonly aria-label="BCK pin GPIO 11">
+                    </div>
+                    <div>
+                        <label>LCK pin</label>
+                        <input type="number" value="13" readonly aria-label="LCK pin GPIO 13">
+                    </div>
+                    <div>
+                        <label>DIN pin</label>
+                        <input type="number" value="12" readonly aria-label="DIN pin GPIO 12">
+                    </div>
+                </div>
+                <p class="small">SCK / MCLK: GPIO 8. OLED: SDA GPIO 1, SCL GPIO 2. Change pin assignments in the GitHub Actions build defaults before building.</p>
+            </div>
+            <div class="card">
+                <h2>Device name</h2>
+                <p class="hint">The name shown in the AirPlay list on your iPhone, iPad or Mac.</p>
+                <form onsubmit="saveSection(event, 'device')">
+                    <div class="field">
+                        <label>Name</label>
+                        <input type="text" name="device_name" placeholder="AuraLink">
+                        <p class="small">Spaces and punctuation are allowed.</p>
+                    </div>
+                    <button type="submit" class="btn">Save device</button>
+                </form>
+            </div>
+
+
+        </section>
+
+        <!-- OLED display -->
+        <section class="view" id="view-display">
+            <div class="card">
+                <h2>Now-playing OLED</h2>
+                <p class="hint">The display shows AirPlay track metadata or the internet radio station and current song title.</p>
+                <div class="field">
+                    <label>Display connection</label>
+                    <input type="text" value="I²C · 0x3C · SDA 1 · SCL 2" readonly aria-label="OLED I2C connection details">
+                </div>
+                <p class="small">The display is enabled in the firmware build. Long track and station names scroll automatically.</p>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'OLED display', logs: 'Console logs' };
+    var deviceInfo = {};
+    var artworkVersion = null;
+    var logSocket = null;
+    var logReconnectTimer = null;
+    var logPartial = '';
+    var logLineCount = 0;
+    var logFollow = true;
+    var radioStations = [];
+    var editingRadioIndex = -1;
+    var radioCurrent = -1;
+    var radioPlaying = false;
+
+    function field(name) {
+        var el = document.querySelector('[name="' + name + '"]');
+        return el ? el : { value: '', checked: false };
+    }
+
+    function summary() {
+        document.getElementById('device-hostname').textContent =
+            deviceInfo.device_name || 'AuraLink';
+    }
+
+    // This page does not load shell.js, so it makes its own requests. The
+    // device reports errors as plain text.
+    async function apiRequest(url, options) {
+        var response = await fetch(url, options);
+        var text = await response.text();
+        if (!response.ok) throw new Error(text || 'HTTP ' + response.status);
+        return text ? JSON.parse(text) : null;
+    }
+
+    function apiGet(url) {
+        return apiRequest(url, { cache: 'no-store' });
+    }
+
+    function apiPost(url, body) {
+        var options = { method: 'POST' };
+        if (body !== undefined) {
+            options.headers = { 'Content-Type': 'application/json' };
+            options.body = JSON.stringify(body);
+        }
+        return apiRequest(url, options);
+    }
+
+    function renderRadioStations(current, playing) {
+        var list = document.getElementById('radio-stations');
+        list.textContent = '';
+        radioStations.forEach(function (station, index) {
+            var row = document.createElement('div');
+            row.className = 'radio-station';
+            var name = document.createElement('span');
+            name.className = 'radio-station-name';
+            name.textContent = station.name;
+            if (playing && index === current) name.textContent += ' · Playing';
+            var actions = document.createElement('div');
+            actions.className = 'radio-station-actions';
+            var playButton = document.createElement('button');
+            playButton.type = 'button';
+            playButton.className = 'btn';
+            playButton.textContent = 'Play';
+            playButton.onclick = function () { playRadio(index); };
+            var editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'btn ghost';
+            editButton.textContent = 'Edit';
+            editButton.onclick = function () { showRadioEditor(index); };
+            var deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'btn ghost';
+            deleteButton.textContent = 'Delete';
+            deleteButton.onclick = function () { deleteRadioStation(index); };
+            actions.appendChild(playButton);
+            actions.appendChild(editButton);
+            actions.appendChild(deleteButton);
+            row.appendChild(name);
+            row.appendChild(actions);
+            list.appendChild(row);
+        });
+    }
+
+    async function loadRadioStations() {
+        try {
+            var result = await apiGet('/api/radio/stations');
+            radioStations = result.stations || [];
+            radioCurrent = Number(result.current);
+            radioPlaying = !!result.playing;
+            renderRadioStations(radioCurrent, radioPlaying);
+            setRadioState(result.playing
+                ? 'Playing: ' + (result.title ||
+                    (radioStations[result.current] || {}).name || 'Internet radio')
+                : 'Radio stopped.');
+        } catch (err) {
+            setRadioState('Could not load stations: ' + err.message, true);
+        }
+    }
+
+    function setRadioState(text, isError) {
+        var status = document.getElementById('radio-state');
+        status.textContent = text;
+        status.classList.toggle('error', !!isError);
+    }
+
+    function showRadioEditor(index) {
+        editingRadioIndex = index;
+        var form = document.getElementById('radio-form');
+        form.reset();
+        if (index >= 0) {
+            field('radio_name').value = radioStations[index].name;
+            field('radio_url').value = radioStations[index].url;
+        }
+        document.getElementById('radio-editor').hidden = false;
+        field('radio_name').focus();
+    }
+
+    function hideRadioEditor() {
+        document.getElementById('radio-editor').hidden = true;
+        editingRadioIndex = -1;
+    }
+
+    async function saveRadioStation(event) {
+        event.preventDefault();
+        var name = field('radio_name').value.trim();
+        var url = field('radio_url').value.trim();
+        if (!name || !url.startsWith('https://')) {
+            setRadioState('Enter a station name and an HTTPS stream URL.', true);
+            return;
+        }
+        var updated = radioStations.slice();
+        var station = { name: name, url: url };
+        if (editingRadioIndex < 0) {
+            if (updated.length >= 32) {
+                setRadioState('The station list is full (32 stations).', true);
+                return;
+            }
+            updated.push(station);
+        } else {
+            updated[editingRadioIndex] = station;
+        }
+        try {
+            await apiPost('/api/radio/stations', { stations: updated });
+            radioStations = updated;
+            hideRadioEditor();
+            renderRadioStations(-1, false);
+            setRadioState('Station list saved.');
+        } catch (err) {
+            setRadioState('Could not save stations: ' + err.message, true);
+        }
+    }
+
+    async function deleteRadioStation(index) {
+        if (radioStations.length <= 1) {
+            setRadioState('Keep at least one station in the list.', true);
+            return;
+        }
+        if (!confirm('Delete ' + radioStations[index].name + '?')) return;
+        var updated = radioStations.slice();
+        updated.splice(index, 1);
+        try {
+            await apiPost('/api/radio/stations', { stations: updated });
+            radioStations = updated;
+            renderRadioStations(-1, false);
+            setRadioState('Station deleted.');
+        } catch (err) {
+            setRadioState('Could not delete station: ' + err.message, true);
+        }
+    }
+
+    async function playRadio(index) {
+        try {
+            await apiPost('/api/radio/play', { index: index });
+            setRadioState('Connecting to ' + radioStations[index].name + '…');
+            await loadRadioStations();
+        } catch (err) {
+            setRadioState('Could not start radio: ' + err.message, true);
+        }
+    }
+
+    async function stopRadio() {
+        try {
+            await apiPost('/api/radio/stop');
+            await loadRadioStations();
+        } catch (err) {
+            setRadioState('Could not stop radio: ' + err.message, true);
+        }
+    }
+
+    async function getJSON(url) {
+        var response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+    }
+
+    async function scanWifi() {
+        var button = document.getElementById('wifi-scan-button');
+        var status = document.getElementById('wifi-scan-status');
+        var results = document.getElementById('wifi-networks');
+        button.disabled = true;
+        status.textContent = 'Scanning…';
+        results.textContent = '';
+        try {
+            var data = await getJSON('/api/wifi/scan');
+            if (!data.success) throw new Error(data.error || 'Scan failed.');
+            var networks = Array.isArray(data.networks) ? data.networks : [];
+            networks.sort(function (a, b) { return b.rssi - a.rssi; });
+            if (!networks.length) {
+                status.textContent = 'No networks found.';
+                return;
+            }
+            status.textContent = networks.length + ' network' +
+                (networks.length === 1 ? '' : 's') + ' found.';
+            networks.forEach(function (network) {
+                var row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'wifi-network';
+                row.disabled = !network.ssid;
+                var name = document.createElement('span');
+                name.className = 'wifi-network-name';
+                name.textContent = network.ssid || 'Hidden network';
+                var meta = document.createElement('span');
+                meta.className = 'wifi-network-meta';
+                meta.textContent = network.rssi + ' dBm · Ch ' + network.channel;
+                row.appendChild(name);
+                row.appendChild(meta);
+                row.addEventListener('click', function () {
+                    field('ssid').value = network.ssid;
+                    field('password').focus();
+                });
+                results.appendChild(row);
+            });
+        } catch (err) {
+            status.textContent = 'Scan failed: ' + err.message;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function setLogsState(text, connected) {
+        var state = document.getElementById('logs-state');
+        state.textContent = text;
+        state.className = 'logs-state ' + (connected ? 'connected' : 'disconnected');
+    }
+
+    function appendLogs(chunk) {
+        var output = document.getElementById('console-output');
+        var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
+        var text = (logPartial + chunk).replace(/\x1b\[[0-9;]*m/g, '');
+        var lines = text.split('\n');
+        logPartial = lines.pop();
+        lines.forEach(function (line) {
+            if (!line) return;
+            var entry = document.createElement('div');
+            var level = /^([EWIDV]) \(\d+\) /.exec(line);
+            if (level) entry.className = 'console-' + level[1];
+            entry.textContent = line;
+            output.appendChild(entry);
+            logLineCount++;
+        });
+        while (logLineCount > 1500 && output.firstChild) {
+            output.removeChild(output.firstChild);
+            logLineCount--;
+        }
+        if (logFollow && atBottom) output.scrollTop = output.scrollHeight;
+    }
+
+    function connectLogs() {
+        if (logSocket || document.hidden) return;
+        logPartial = '';
+        setLogsState('Connecting…', false);
+        var scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var socket = new WebSocket(scheme + '//' + location.host + '/ws/logs');
+        logSocket = socket;
+        socket.onopen = function () {
+            setLogsState('Connected', true);
+        };
+        socket.onmessage = function (event) {
+            appendLogs(event.data);
+        };
+        socket.onerror = function () {
+            setLogsState('Connection error', false);
+        };
+        socket.onclose = function () {
+            if (logSocket !== socket) return;
+            logSocket = null;
+            setLogsState('Reconnecting…', false);
+            if (document.getElementById('view-logs').classList.contains('active')) {
+                logReconnectTimer = window.setTimeout(connectLogs, 2000);
+            }
+        };
+    }
+
+    function disconnectLogs() {
+        window.clearTimeout(logReconnectTimer);
+        logReconnectTimer = null;
+        if (logSocket) {
+            var socket = logSocket;
+            logSocket = null;
+            socket.onclose = null;
+            socket.close();
+        }
+        setLogsState('Disconnected', false);
+    }
+
+    function clearLogs() {
+        document.getElementById('console-output').textContent = '';
+        logPartial = '';
+        logLineCount = 0;
+    }
+
+    document.getElementById('console-output').addEventListener('scroll', function (event) {
+        var output = event.currentTarget;
+        var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
+        logFollow = atBottom;
+    });
+
+    function refreshArtwork(playback) {
+        var image = document.getElementById('np-artwork');
+        if (!playback.has_artwork) {
+            image.classList.add('hidden');
+            image.removeAttribute('src');
+            artworkVersion = null;
+            return;
+        }
+        var version = Number(playback.artwork_version) || 0;
+        if (version === artworkVersion) return;
+        artworkVersion = version;
+        image.classList.add('hidden');
+        image.onload = function () { image.classList.remove('hidden'); };
+        image.onerror = function () {
+            image.classList.add('hidden');
+            artworkVersion = null;
+        };
+        image.src = '/api/album-art?v=' + encodeURIComponent(version);
+        image.alt = (playback.title || 'Current track') + ' album artwork';
+    }
+
+    function formatBytes(bytes) {
+        if (!Number.isFinite(Number(bytes))) return '—';
+        var value = Math.max(0, Number(bytes));
+        if (value < 1024) return value + ' B';
+        if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
+        return (value / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function setMemoryBar(prefix, free, total) {
+        var hasTotal = Number(total) > 0;
+        var freeBytes = Math.max(0, Number(free) || 0);
+        var totalBytes = Number(total) || 0;
+        var used = hasTotal ? Math.max(0, totalBytes - freeBytes) : 0;
+        var percent = hasTotal ? Math.max(0, Math.min(100, used / totalBytes * 100)) : 0;
+        document.getElementById(prefix + '-percent').textContent = hasTotal ? percent.toFixed(1) + '% used' : 'N/A';
+        document.getElementById(prefix + '-bar').style.width = hasTotal ? percent.toFixed(1) + '%' : '0%';
+        document.getElementById(prefix + '-used').textContent = 'Used: ' + (hasTotal ? formatBytes(used) : 'Unavailable');
+        document.getElementById(prefix + '-free').textContent = 'Free: ' + (hasTotal ? formatBytes(freeBytes) : formatBytes(freeBytes));
+    }
+
+    function renderSystemInfo(info) {
+        var internalFree = Number(info.internal_free) || 0;
+        var internalTotal = Number(info.internal_total) || 0;
+        var spiramFree = Number(info.spiram_free) || 0;
+        var spiramTotal = Number(info.spiram_total) || 0;
+        document.getElementById('stat-network').textContent = info.wifi_connected ? 'Connected' : 'Offline';
+        document.getElementById('stat-network-detail').textContent = info.wifi_ssid || info.ip || 'Wi-Fi connection';
+        document.getElementById('stat-uptime').textContent = formatUptime(info.uptime_s);
+        document.getElementById('stat-internal-free').textContent = formatBytes(internalFree);
+        document.getElementById('stat-internal-min').textContent = 'Low-water mark: ' + formatBytes(info.internal_min_free);
+        document.getElementById('stat-spiram-free').textContent = spiramTotal ? formatBytes(spiramFree) : 'Not detected';
+        document.getElementById('stat-spiram-total').textContent = spiramTotal ? 'of ' + formatBytes(spiramTotal) : 'No external PSRAM';
+        setMemoryBar('internal', internalFree, internalTotal);
+        setMemoryBar('spiram', spiramFree, spiramTotal);
+        document.getElementById('memory-note').textContent = internalTotal
+            ? 'Internal RAM is the critical pool for real-time tasks and DMA. The low-water mark shows the tightest point since boot.'
+            : 'Memory capacity details are not available from this firmware build.';
+        document.getElementById('overview-device-name').textContent = info.device_name || 'AuraLink';
+        document.getElementById('overview-ip').textContent = info.ip || '—';
+        document.getElementById('overview-firmware').textContent = info.firmware_version || '—';
+        document.getElementById('overview-largest-block').textContent = formatBytes(info.internal_largest);
+        document.getElementById('overview-reset').textContent = (info.reset_reason || '—').replace(/_/g, ' ');
+    }
+
+    function formatUptime(seconds) {
+        var value = Math.max(0, Number(seconds) || 0);
+        var days = Math.floor(value / 86400);
+        var hours = Math.floor((value % 86400) / 3600);
+        var minutes = Math.floor((value % 3600) / 60);
+        return (days ? days + 'd ' : '') + hours + 'h ' + minutes + 'm';
+    }
+
+    async function refreshStatus() {
+        try {
+            var results = await Promise.all([
+                getJSON('/api/system/info'),
+                getJSON('/api/status')
+            ]);
+            deviceInfo = results[0].info || {};
+            renderSystemInfo(deviceInfo);
+            var playback = results[1] || {};
+            if (document.getElementById('view-audio').classList.contains('active')) {
+                radioPlaying = playback.source === 'radio';
+                renderRadioStations(radioCurrent, radioPlaying);
+                setRadioState(radioPlaying
+                    ? 'Playing: ' + (playback.title || 'Internet radio')
+                    : playback.source
+                        ? 'Radio stopped. ' + playback.source + ' has the output.'
+                        : 'Radio stopped.');
+            }
+            if (deviceInfo.device_name) {
+                field('device_name').placeholder = deviceInfo.device_name;
+            }
+            document.getElementById('np-title').textContent =
+                playback.title || 'Nothing playing';
+            document.getElementById('np-artist').textContent =
+                playback.artist || (playback.state === 'idle'
+                    ? 'Track and artist appear here during playback.'
+                    : 'Artist information unavailable.');
+            refreshArtwork(playback);
+            document.getElementById('playing-indicator').textContent = playback.state === 'idle' ? 'Idle' : (playback.source || 'Playing');
+            summary();
+        } catch (err) {
+            document.getElementById('np-title').textContent = 'Status unavailable';
+            document.getElementById('memory-note').textContent = 'Could not load device statistics. Check the receiver connection.';
+            document.getElementById('np-artist').textContent =
+                'Could not reach the receiver. Check its network connection.';
+            document.getElementById('np-artwork').classList.add('hidden');
+            artworkVersion = null;
+            console.warn('Could not refresh receiver status:', err);
+        }
+    }
+
+    function renderSoil(soil) {
+        document.getElementById('soil-card').hidden = false;
+        document.getElementById('soil-value').textContent = soil.valid ? soil.percent + '% moisture' : 'No reading';
+        document.getElementById('soil-badge').textContent =
+            !soil.calibrated ? 'Calibrate' : !soil.valid ? 'Check wiring' : soil.needs_water ? 'Water me' : 'OK';
+        function point(value) { return value < 0 ? 'not set' : value; }
+        document.getElementById('soil-detail').textContent = soil.success === false
+            ? 'Failed: ' + soil.error
+            : 'Sensor value ' + point(soil.raw) + ' · dry ' + point(soil.dry_raw) + ' · wet ' + point(soil.wet_raw);
+        var alert = document.getElementById('soil-alert');
+        if (document.activeElement !== alert) alert.value = soil.alert_percent;
+    }
+
+    // Firmware built without the sensor has no /api/soil; the card stays hidden.
+    async function refreshSoil() {
+        try { renderSoil(await apiGet('/api/soil')); } catch (_) {}
+    }
+
+    async function soilPost(body) {
+        try {
+            renderSoil(await apiPost('/api/soil', body));
+        } catch (err) {
+            document.getElementById('soil-detail').textContent = 'Failed: ' + err.message;
+        }
+    }
+
+    function soilCalibrate(point) {
+        var where = point === 'dry' ? 'clean, dry and in open air' : 'standing in water up to its line';
+        if (confirm('Is the probe ' + where + '?')) soilPost({ action: point });
+    }
+
+    function show(view) {
+        if (!TITLES[view]) view = 'overview';
+        var views = document.querySelectorAll('.view');
+        for (var i = 0; i < views.length; i++) views[i].classList.toggle('active', views[i].id === 'view-' + view);
+        var items = document.querySelectorAll('.nav-item');
+        for (var j = 0; j < items.length; j++) items[j].classList.toggle('active', items[j].getAttribute('data-view') === view);
+        document.getElementById('view-title').textContent = TITLES[view];
+        if (view === 'logs') connectLogs();
+        else disconnectLogs();
+        if (view === 'audio') loadRadioStations();
+        try { history.replaceState(null, '', '#' + view); } catch (_) {}
+        window.scrollTo(0, 0);
+    }
+
+    document.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('[data-view],[data-go]') : null;
+        if (t) show(t.getAttribute('data-view') || t.getAttribute('data-go'));
+    });
+
+    function showRestartBanner() {
+        document.getElementById('restart-banner').classList.remove('hidden');
+    }
+
+    async function saveSection(event, endpoint) {
+        event.preventDefault();
+        var url;
+        var body;
+        if (endpoint === 'device') {
+            url = '/api/device/name';
+            body = { name: field('device_name').value };
+        } else {
+            url = '/api/wifi/config';
+            body = {
+                ssid: field('ssid').value.trim(),
+                password: field('password').value
+            };
+        }
+        if ((endpoint === 'device' && !body.name) ||
+            (endpoint !== 'device' && !body.ssid)) {
+            alert(endpoint === 'device' ? 'Enter a device name.' : 'Enter a Wi-Fi network name.');
+            return;
+        }
+        try {
+            var response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            var result = await response.json();
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || 'Save failed.');
+            }
+            if (endpoint === 'device') {
+                deviceInfo.device_name = body.name;
+            } else {
+                deviceInfo.wifi_ssid = body.ssid;
+            }
+            summary();
+            showRestartBanner();
+            document.getElementById('banner-text').textContent =
+                endpoint === 'device'
+                    ? 'Device name saved. Restart to update AirPlay discovery.'
+                    : 'Wi-Fi saved. The device is restarting to join the network.';
+            document.getElementById('banner-btn').classList.toggle(
+                'hidden', endpoint !== 'device');
+        } catch (err) {
+            alert('Could not save settings: ' + err.message);
+        }
+    }
+
+    async function restartDevice() {
+        showRestartBanner();
+        try {
+            await fetch('/api/system/restart', { method: 'POST' });
+        } catch (_) {
+            // Device is restarting, connection will drop. This is expected.
+        }
+        document.getElementById('banner-text').textContent = 'Restarting device. Reconnect in a few seconds.';
+        document.getElementById('banner-btn').classList.add('hidden');
+    }
+
+    summary();
+    refreshStatus();
+    refreshSoil();
+    window.setInterval(function () {
+        if (!document.hidden) { refreshStatus(); refreshSoil(); }
+    }, 5000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.getElementById('view-logs').classList.contains('active')) {
+            if (document.hidden) disconnectLogs();
+            else connectLogs();
+        }
+    });
+    show(location.hash.slice(1) || (location.pathname === '/network' ? 'wifi' : 'overview'));
+</script>
+
+</body>
+</html>
