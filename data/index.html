@@ -82,9 +82,6 @@
     <main class="main">
         <div class="top">
             <h1 id="view-title">Overview</h1>
-            <div class="meta">
-                <div><span>Device</span><b id="device-hostname">AuraLink</b></div>
-            </div>
         </div>
 
         <!-- Overview -->
@@ -279,14 +276,30 @@
 
         </section>
 
-        <!-- OLED display -->
+        <!-- Display -->
         <section class="view" id="view-display">
             <div class="card">
-                <h2>Now-playing OLED</h2>
+                <h2>Blue Pill</h2>
                 <p class="hint">The display shows AirPlay track metadata or the internet radio station and current song title.</p>
-                <div class="field">
-                    <label>Display connection</label>
-                    <input type="text" value="I²C · 0x3C · SDA 1 · SCL 2" readonly aria-label="OLED I2C connection details">
+                <div class="section-heading">
+                    <div><h2>Display connection</h2><p class="hint">I²C connection details</p></div>
+                </div>
+                <div class="system-grid">
+                    <div><span>Protocol</span><b>I²C</b></div>
+                    <div><span>Address</span><b>0x3C</b></div>
+                </div>
+                <div class="field" style="margin-top:18px">
+                    <label>Pin configuration</label>
+                    <div class="row2">
+                        <div>
+                            <label for="display-sda-pin">SDA pin</label>
+                            <input id="display-sda-pin" type="number" value="1" readonly aria-label="SDA pin GPIO 1">
+                        </div>
+                        <div>
+                            <label for="display-scl-pin">SCL pin</label>
+                            <input id="display-scl-pin" type="number" value="2" readonly aria-label="SCL pin GPIO 2">
+                        </div>
+                    </div>
                 </div>
                 <p class="small">The display is enabled in the firmware build. Long track and station names scroll automatically.</p>
             </div>
@@ -295,7 +308,7 @@
 </div>
 
 <script>
-    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'OLED display', logs: 'Console logs' };
+    var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'Display', logs: 'Console logs' };
     var deviceInfo = {};
     var artworkVersion = null;
     var logSocket = null;
@@ -314,8 +327,7 @@
     }
 
     function summary() {
-        document.getElementById('device-hostname').textContent =
-            deviceInfo.device_name || 'AuraLink';
+        // The device hostname is shown in Device overview, not in the top bar.
     }
 
     // This page does not load shell.js, so it makes its own requests. The
