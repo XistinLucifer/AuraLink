@@ -74,7 +74,7 @@ The web UI is staged from `data/` and packaged into the SPIFFS `storage` partiti
 - `components/u8g2`: pinned u8g2 submodule
 - `components/u8g2-hal-esp-idf/`: ESP-IDF u8g2 hardware adapter
 - `third_party/esp-homekit-sdk`: pinned Espressif HomeKit SDK submodule
-- `data/www/`: embedded web interface
+- `data/`: embedded web interface
 - `config/`: ESP-IDF sdkconfig defaults
 - `docs/`: MkDocs documentation site
 
