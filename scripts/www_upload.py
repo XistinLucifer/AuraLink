@@ -34,7 +34,7 @@ def delete_file(device_url, remote_path):
 
 def upload_file(device_url, source, relative_path):
     raw = source.read_bytes()
-    remote_path = f"/spiffs/www/{relative_path.as_posix()}"
+    remote_path = f"/spiffs/{relative_path.as_posix()}"
     stale_path = None
 
     if relative_path.name.endswith(COMPRESS_SUFFIXES):
@@ -76,14 +76,14 @@ def main():
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     device_url = f"http://{host}"
-    www_dir = Path(__file__).resolve().parents[1] / "data" / "www"
-    files = sorted(path for path in www_dir.rglob("*") if path.is_file())
+    web_dir = Path(__file__).resolve().parents[1] / "data"
+    files = sorted(path for path in web_dir.rglob("*") if path.is_file())
     if not files:
-        parser.error(f"no files found under {www_dir}")
+        parser.error(f"no files found under {web_dir}")
 
     try:
         for source in files:
-            upload_file(device_url, source, source.relative_to(www_dir))
+            upload_file(device_url, source, source.relative_to(web_dir))
     except (HTTPError, URLError, OSError, ValueError, RuntimeError) as exc:
         print(f"Upload failed: {exc}", file=sys.stderr)
         return 1
