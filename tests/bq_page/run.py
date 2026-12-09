@@ -33,5 +33,5 @@ with tempfile.TemporaryDirectory(prefix="bq-page-tests-") as temporary:
     designs = subprocess.run([str(build / "designs")], check=True,
                              capture_output=True).stdout
     subprocess.run(["node", str(HERE / "page.js"),
-                    str(ROOT / "data/www/bq.html")],
+                    str(ROOT / "data/bq.html")],
                    input=designs, check=True)
