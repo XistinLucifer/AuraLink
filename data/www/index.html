@@ -143,6 +143,21 @@
                 </div>
             </div>
 
+            <div class="card" id="soil-card" hidden>
+                <div class="section-heading"><div><h2>Plant soil</h2><p class="hint">Snake plant moisture, read every 10 minutes</p></div><span class="playing-indicator" id="soil-badge">—</span></div>
+                <p id="soil-value" class="track-title">—</p>
+                <p id="soil-detail" class="hint" aria-live="polite"></p>
+                <div class="radio-station-actions">
+                    <button type="button" class="btn" onclick="soilPost({action: 'read'})">Read now</button>
+                    <button type="button" class="btn ghost" onclick="soilCalibrate('dry')">Set dry point</button>
+                    <button type="button" class="btn ghost" onclick="soilCalibrate('wet')">Set wet point</button>
+                </div>
+                <div class="field">
+                    <label for="soil-alert">Water when moisture is at or below (%)</label>
+                    <input id="soil-alert" type="number" min="5" max="80" onchange="soilPost({alert_percent: Number(this.value)})">
+                </div>
+            </div>
+
             <div class="card system-card">
                 <div class="section-heading"><div><h2>Device overview</h2><p class="hint">Receiver and firmware details</p></div></div>
                 <div class="system-grid">
@@ -709,6 +724,37 @@
         }
     }
 
+    function renderSoil(soil) {
+        document.getElementById('soil-card').hidden = false;
+        document.getElementById('soil-value').textContent = soil.valid ? soil.percent + '% moisture' : 'No reading';
+        document.getElementById('soil-badge').textContent =
+            !soil.calibrated ? 'Calibrate' : !soil.valid ? 'Check wiring' : soil.needs_water ? 'Water me' : 'OK';
+        function point(value) { return value < 0 ? 'not set' : value; }
+        document.getElementById('soil-detail').textContent = soil.success === false
+            ? 'Failed: ' + soil.error
+            : 'Sensor value ' + point(soil.raw) + ' · dry ' + point(soil.dry_raw) + ' · wet ' + point(soil.wet_raw);
+        var alert = document.getElementById('soil-alert');
+        if (document.activeElement !== alert) alert.value = soil.alert_percent;
+    }
+
+    // Firmware built without the sensor has no /api/soil; the card stays hidden.
+    async function refreshSoil() {
+        try { renderSoil(await apiGet('/api/soil')); } catch (_) {}
+    }
+
+    async function soilPost(body) {
+        try {
+            renderSoil(await apiPost('/api/soil', body));
+        } catch (err) {
+            document.getElementById('soil-detail').textContent = 'Failed: ' + err.message;
+        }
+    }
+
+    function soilCalibrate(point) {
+        var where = point === 'dry' ? 'clean, dry and in open air' : 'standing in water up to its line';
+        if (confirm('Is the probe ' + where + '?')) soilPost({ action: point });
+    }
+
     function show(view) {
         if (!TITLES[view]) view = 'overview';
         var views = document.querySelectorAll('.view');
@@ -792,8 +838,9 @@
 
     summary();
     refreshStatus();
+    refreshSoil();
     window.setInterval(function () {
-        if (!document.hidden) refreshStatus();
+        if (!document.hidden) { refreshStatus(); refreshSoil(); }
     }, 5000);
     document.addEventListener('visibilitychange', function () {
         if (document.getElementById('view-logs').classList.contains('active')) {

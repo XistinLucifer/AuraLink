@@ -22,6 +22,9 @@ jobs:
       - name: Run OLED display host tests
         run: python3 tests/display/run.py
 
+      - name: Run soil sensor host tests
+        run: python3 tests/soil/run.py
+
       - name: Build firmware for ESP32-S3 N16R8
         uses: espressif/esp-idf-ci-action@v1
         with:

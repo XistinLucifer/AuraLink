@@ -40,6 +40,10 @@ typedef struct {
   bool (*get_led_enabled)(void);
   esp_err_t (*set_led_enabled)(bool enabled);
 
+  // Optional (may be NULL, which leaves the soil sensors out). Returns false
+  // while there is no usable reading. Must not block for long.
+  bool (*get_soil)(int *percent, bool *needs_water);
+
   // Optional (may be NULL). Reports first-time pairing so the firmware can show
   // the setup code, "XXX-XX-XXX", only while a controller is pairing. Called
   // from the HAP event thread and the HAP identify handler: must not block.

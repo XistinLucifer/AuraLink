@@ -183,6 +183,9 @@ static esp_err_t create_accessory(const hk_state_t *state,
   if (err == ESP_OK) {
     err = hk_led_add(accessory, state);
   }
+  if (err == ESP_OK && s_ops.get_soil) {
+    err = hk_soil_add(accessory, state);
+  }
   if (err == ESP_OK) {
     hap_add_accessory(accessory);
   }
@@ -192,8 +195,10 @@ static esp_err_t create_accessory(const hk_state_t *state,
 // Tell controllers to re-read the database if the stations or the firmware
 // changed since the last boot.
 static void check_config_number(const hk_stations_t *stations) {
-  const uint32_t hash =
-      hk_hash(stations->hash, esp_app_get_description()->version);
+  uint32_t hash = hk_hash(stations->hash, esp_app_get_description()->version);
+  if (s_ops.get_soil) {
+    hash = hk_hash(hash, "soil");
+  }
   nvs_handle_t nvs;
   if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs) != ESP_OK) {
     return;

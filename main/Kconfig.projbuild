@@ -112,6 +112,36 @@ menu "AuraLink Configuration"
         endmenu
     endmenu
 
+    menu "Soil Moisture Sensor"
+        config SOIL_SENSOR
+            bool "Soil moisture sensor for a plant"
+            default y
+
+        config SOIL_ADC_GPIO
+            int "Analog output (AO) GPIO, must be GPIO 1-10 (ADC1)"
+            depends on SOIL_SENSOR
+            range 1 10
+            default 4
+
+        config SOIL_POWER_GPIO
+            int "Sensor VCC GPIO, powered only while reading"
+            depends on SOIL_SENSOR
+            range 0 48
+            default 5
+
+        config SOIL_READ_INTERVAL_S
+            int "Seconds between readings"
+            depends on SOIL_SENSOR
+            range 10 86400
+            default 600
+
+        config SOIL_ALERT_PERCENT
+            int "Default moisture percentage that means water the plant"
+            depends on SOIL_SENSOR
+            range 5 80
+            default 20
+    endmenu
+
     menu "WiFi Configuration"
     config DEFAULT_AP_SSID
         string "Access Point SSID"
