@@ -17,6 +17,9 @@
 #include "ptp_clock.h"
 #include "rtsp_server.h"
 #include "settings.h"
+#ifdef CONFIG_SOIL_SENSOR
+#include "soil.h"
+#endif
 #include "web_server.h"
 #include "log_stream.h"
 #include "wifi.h"
@@ -468,6 +471,13 @@ void app_main(void) {
   log_stream_init();
   ESP_ERROR_CHECK(playback_control_init());
   led_init();
+#ifdef CONFIG_SOIL_SENSOR
+  // Optional: a failure must not stop AirPlay or the radio.
+  esp_err_t soil_err = soil_init();
+  if (soil_err != ESP_OK) {
+    ESP_LOGE(TAG, "Soil sensor init failed: %s", esp_err_to_name(soil_err));
+  }
+#endif
   log_dram("spiffs+log");
   esp_err_t radio_err = radio_init(on_radio_output_transition);
   if (radio_err != ESP_OK) {

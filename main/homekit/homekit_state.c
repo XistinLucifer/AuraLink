@@ -101,6 +101,13 @@ static void read_state(hk_state_t *state) {
   state->identifier = selected;
   state->brightness = hk_brightness_to_percent(s_ops.get_brightness());
   state->led_on = s_ops.get_led_enabled();
+  if (s_ops.get_soil) {
+    int percent = 0;
+    bool dry = false;
+    state->soil_valid = s_ops.get_soil(&percent, &dry);
+    state->soil_percent = state->soil_valid ? percent : 0;
+    state->soil_dry = state->soil_valid && dry;
+  }
 }
 
 void hk_state_read(hk_state_t *state, hk_stations_t *stations) {
@@ -162,6 +169,7 @@ static void publish_work(void *arg) {
   if (publish->generation == __atomic_load_n(&s_generation, __ATOMIC_SEQ_CST)) {
     hk_radio_update(&publish->state);
     hk_led_update(&publish->state);
+    hk_soil_update(&publish->state);
   }
   if (publish->stations) {
     // Controllers re-read the database, including all the names.

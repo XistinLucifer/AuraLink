@@ -48,6 +48,21 @@ The OLED's default I²C address is `0x3C`. The standard pin assignments and prod
 
 Check the labels on your particular board before wiring. Do not connect the DAC's analog outputs to the ESP32.
 
+## Plant soil sensor
+
+| Sensor pin | ESP32-S3 |
+|---|---|
+| VCC | GPIO 5 (powered only while reading; do not use 3.3 V) |
+| GND | GND |
+| AO / AOUT | GPIO 4 |
+| DO | not connected |
+
+In the web UI's **Plant soil** card, set the dry point with the clean, dry probe
+in open air, then the wet point with the probe in water up to its line (keep the
+electronics dry). Apple Home shows the moisture as a humidity sensor and raises
+an occupancy sensor when the plant needs water. Enable that sensor's
+notifications in the Home app.
+
 ## First boot and Wi-Fi setup
 
 1. Power on the ESP32-S3.

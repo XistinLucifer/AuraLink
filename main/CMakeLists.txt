@@ -52,6 +52,10 @@ set( SRC_FILES
     "homekit_glue.c"
 )
 
+if(CONFIG_SOIL_SENSOR)
+    list(APPEND SRC_FILES "soil.c")
+endif()
+
 # The N16R8 product uses the PCM5102A over I2S.
 list(APPEND SRC_FILES
     "audio/audio_output_common.c"
@@ -70,6 +74,7 @@ set( INC_DIRS
 
 set( DEPS
     esp_driver_gpio
+    esp_adc
     esp_driver_spi
     nvs_flash
     esp_wifi

@@ -13,6 +13,7 @@ AuraLink is firmware for one hardware target: **ESP32-S3 N16R8** (16 MB flash, 8
 - AirPlay 2 audio playback
 - HTTPS MP3 internet radio
 - Native Apple HomeKit controls for radio playback/station selection and LED power/brightness
+- Soil moisture sensor for a plant, shown in HomeKit and the web UI
 
 This is not a general multi-board firmware. Do not reintroduce support for removed boards, DACs, displays, transports, or optional audio backends without an explicit project requirement.
 
@@ -33,6 +34,8 @@ Current wiring:
 | SSD1306 SDA | 1 |
 | SSD1306 SCL | 2 |
 | RGB status LED | 48 |
+| Soil moisture sensor AO | 4 |
+| Soil moisture sensor VCC (powered only while reading) | 5 |
 
 The SSD1306 normally uses I²C address `0x3C`.
 

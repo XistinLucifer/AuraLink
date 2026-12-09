@@ -26,6 +26,9 @@ typedef struct {
   uint32_t identifier; // selected InputSource, 1-based
   int brightness; // percent
   bool led_on;
+  bool soil_valid;
+  int soil_percent;
+  bool soil_dry; // needs water
 } hk_state_t;
 
 // homekit_state.c
@@ -50,3 +53,7 @@ void hk_radio_update_stations(const hk_stations_t *stations);
 // homekit_led.c
 esp_err_t hk_led_add(hap_acc_t *accessory, const hk_state_t *state);
 void hk_led_update(const hk_state_t *state);
+
+// homekit_soil.c
+esp_err_t hk_soil_add(hap_acc_t *accessory, const hk_state_t *state);
+void hk_soil_update(const hk_state_t *state);

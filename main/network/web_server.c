@@ -28,6 +28,9 @@
 #include "rtsp_server.h"
 #include "playback_events.h"
 #include "radio.h"
+#ifdef CONFIG_SOIL_SENSOR
+#include "soil.h"
+#endif
 #include "audio_delay.h"
 #include "audio_output.h"
 #include "esp_app_desc.h"
@@ -1695,6 +1698,70 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_Delete(json);
   return ESP_OK;
 }
+
+#ifdef CONFIG_SOIL_SENSOR
+static esp_err_t send_soil(httpd_req_t *req, esp_err_t result) {
+  soil_status_t soil;
+  soil_get_status(&soil);
+  cJSON *json = cJSON_CreateObject();
+  cJSON_AddBoolToObject(json, "success", result == ESP_OK);
+  if (result != ESP_OK) {
+    cJSON_AddStringToObject(json, "error", esp_err_to_name(result));
+  }
+  cJSON_AddBoolToObject(json, "calibrated", soil.calibrated);
+  cJSON_AddBoolToObject(json, "valid", soil.valid);
+  cJSON_AddBoolToObject(json, "needs_water", soil.needs_water);
+  cJSON_AddNumberToObject(json, "raw", soil.raw);
+  cJSON_AddNumberToObject(json, "percent", soil.percent);
+  cJSON_AddNumberToObject(json, "alert_percent", soil.alert_percent);
+  cJSON_AddNumberToObject(json, "dry_raw", soil.dry_raw);
+  cJSON_AddNumberToObject(json, "wet_raw", soil.wet_raw);
+
+  char *json_str = cJSON_PrintUnformatted(json);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_send(req, json_str, HTTPD_RESP_USE_STRLEN);
+  free(json_str);
+  cJSON_Delete(json);
+  return ESP_OK;
+}
+
+static esp_err_t soil_get_handler(httpd_req_t *req) {
+  return send_soil(req, ESP_OK);
+}
+
+// {"action": "read" | "dry" | "wet"} or {"alert_percent": 5-80}
+static esp_err_t soil_post_handler(httpd_req_t *req) {
+  char content[64];
+  int len = httpd_req_recv(req, content, sizeof(content) - 1);
+  if (len <= 0) {
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+  }
+  content[len] = '\0';
+  cJSON *json = cJSON_Parse(content);
+  if (!json) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+    return ESP_FAIL;
+  }
+  esp_err_t result = ESP_ERR_INVALID_ARG;
+  const cJSON *action = cJSON_GetObjectItem(json, "action");
+  const cJSON *alert = cJSON_GetObjectItem(json, "alert_percent");
+  if (cJSON_IsNumber(alert)) {
+    result = soil_set_alert_percent(alert->valueint);
+  } else if (cJSON_IsString(action)) {
+    if (strcmp(action->valuestring, "read") == 0) {
+      result = soil_read_now();
+    } else if (strcmp(action->valuestring, "dry") == 0) {
+      result = soil_calibrate(SOIL_POINT_DRY);
+    } else if (strcmp(action->valuestring, "wet") == 0) {
+      result = soil_calibrate(SOIL_POINT_WET);
+    }
+  }
+  cJSON_Delete(json);
+  return send_soil(req, result);
+}
+#endif
 
 static esp_err_t system_restart_handler(httpd_req_t *req) {
   cJSON *json = cJSON_CreateObject();
@@ -3390,6 +3457,9 @@ esp_err_t web_server_start(uint16_t port) {
 #ifdef CONFIG_DAC_TAS57XX
   config.max_uri_handlers += 11; // tuning page + HF1/HF3 get/post/commit/revert
 #endif
+#ifdef CONFIG_SOIL_SENSOR
+  config.max_uri_handlers += 2; // soil sensor get/post
+#endif
   config.max_resp_headers = 8;
 #ifdef CONFIG_SENDSPIN_OPUS
   /* libopus keeps its CELT scratch on the stack: measured peak is 11.7 KB at
@@ -3588,6 +3658,15 @@ esp_err_t web_server_start(uint16_t port) {
                                .method = HTTP_GET,
                                .handler = album_art_handler};
   register_uri(&album_art_uri);
+#endif
+
+#ifdef CONFIG_SOIL_SENSOR
+  httpd_uri_t soil_get_uri = {
+      .uri = "/api/soil", .method = HTTP_GET, .handler = soil_get_handler};
+  register_uri(&soil_get_uri);
+  httpd_uri_t soil_post_uri = {
+      .uri = "/api/soil", .method = HTTP_POST, .handler = soil_post_handler};
+  register_uri(&soil_post_uri);
 #endif
 
   httpd_uri_t system_info_uri = {.uri = "/api/system/info",
