@@ -190,7 +190,7 @@ AuraLink/
 │   └── main.c          # Startup and audio-source coordination
 ├── components/         # Board support, DAC, display and shared components
 ├── config/             # ESP-IDF defaults and N16R8 product profile
-├── data/www/           # Web control-panel assets
+├── data/           # Web control-panel assets
 ├── docs/               # Hardware, setup, feature and architecture guides
 ├── tests/              # Host-side component tests
 └── .github/workflows/  # CI firmware build
