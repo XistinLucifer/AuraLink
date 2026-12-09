@@ -3,7 +3,7 @@
 
 /*
  * The /bq page draws each filter with its own JavaScript port of the
- * firmware's designs. This lifts that code out of data/www/bq.html, designs
+ * firmware's designs. This lifts that code out of data/bq.html, designs
  * every setting designs.c printed, and checks the page would draw the filter
  * the firmware plays: the same five coefficients, and the same curve on the
  * page's own frequency grid.
