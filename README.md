@@ -1,39 +1,79 @@
 # AuraLink
 
-AuraLink turns an **ESP32-S3 N16R8** into a network audio receiver with **AirPlay 2**, internet radio, and native **Apple HomeKit** controls. The standard N16R8 hardware profile uses a PCM5102A I²S DAC, an SSD1306 OLED, and an RGB status LED.
+**AuraLink turns an ESP32-S3 into a compact network audio receiver, bringing AirPlay, internet radio, and Apple Home control to a DIY speaker.**
 
-The firmware is built with **ESP-IDF 6.1** by GitHub Actions. You can download a ready-to-flash factory image without installing ESP-IDF locally.
+Built for the **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM), AuraLink combines wireless audio playback, a browser-based control panel, an OLED status display, and native HomeKit accessories in one self-hosted firmware project.
 
 ## Features
 
-- **AirPlay 2 audio receiver** with ALAC and AAC playback, encrypted sessions, network discovery, and PTP-based audio timing.
-- **Internet radio** with configurable stations, HTTPS MP3 streams, and Icecast/Shoutcast stream-title metadata.
-- **Native Apple HomeKit integration** over Wi-Fi:
-  - Radio playback start/stop and station selection.
-  - A Lightbulb accessory for status LED master On/Off and brightness.
-  - Station names are synchronized from AuraLink's configured radio list.
-- **Web-based setup and management** for Wi-Fi, radio stations, LED brightness, playback status, and live logs.
-- **SSD1306 OLED playback display** for track, artist, album, progress, and radio information.
-- **RGB status LED** with configurable brightness and status/audio-reactive behavior.
-- **Shared audio output** through the PCM5102A I²S DAC.
+### Wireless audio
 
-This repository is dedicated to ESP32-S3 N16R8 firmware. It builds the supported Wi-Fi, AirPlay 2, internet-radio, PCM5102A I²S, SSD1306 OLED, RGB LED, and native HomeKit feature set.
+- **AirPlay 2 receiver** for iPhone, iPad, and Mac, with AAC and ALAC audio paths.
+- Encrypted session handling, network discovery, and PTP-based audio timing.
+- Optional **classic AirPlay 1 / RAOP mode** for compatible senders. This is a selectable protocol mode, not a simultaneous second receiver.
+- Track title, artist, album, playback state, and progress metadata.
+- Album artwork reception for the standard N16R8 profile, displayed in the web interface when the sender provides a supported image.
+
+### Internet radio
+
+- Play HTTPS MP3 internet-radio streams.
+- Add, edit, remove, and select stations from the web interface.
+- Read Icecast/Shoutcast stream-title metadata and show current programme information.
+- Save station configuration in non-volatile storage so it survives restarts.
+- Buffer streams in PSRAM and recover from interrupted connections.
+
+AirPlay takes priority over internet radio. Starting an AirPlay session stops radio playback; radio does not automatically resume afterwards.
+
+### Apple Home
+
+AuraLink runs a native HomeKit accessory server alongside its AirPlay services.
+
+- Select configured internet-radio stations and control radio playback from Apple Home.
+- Control the status LED through the **Status LED** Lightbulb accessory, including master On/Off and brightness.
+- Pair over the local Wi-Fi network. Pairing data is stored independently of AirPlay pairing.
+
+The HomeKit radio accessory does not expose a volume or mute control. AirPlay volume is controlled by the sending iPhone, iPad, or Mac. Internet radio uses a fixed output level.
+
+### Web control panel
+
+Open the device's IP address in a browser to manage and monitor AuraLink:
+
+- Configure Wi-Fi and the device name.
+- Manage internet-radio stations and playback.
+- View now-playing information, playback status, and album artwork.
+- Adjust LED brightness and available device settings.
+- Follow live device logs and network information.
+- Restart the device.
+
+### OLED and status lighting
+
+- 128×64 SSD1306 OLED status display on the standard N16R8 profile.
+- Playback details, track progress, radio information, Wi-Fi state, and HomeKit pairing feedback.
+- RGB status LED with brightness control and playback/status indication.
+
+### Optional plant-soil monitoring
+
+The firmware includes an optional soil-moisture sensor feature for supported builds. After calibrating dry and wet readings, AuraLink can report moisture percentage and a configurable low-moisture alert. When enabled, readings can also be exposed to Apple Home as a Humidity Sensor and an Occupancy Sensor indicating that the plant needs water.
+
+This feature is **not enabled in the standard N16R8 build by default** and requires a compatible sensor connected to the configured ADC/power GPIOs.
 
 ## Hardware
 
-| Component | Standard N16R8 profile |
+The repository's standard firmware target is:
+
+| Component | Standard configuration |
 |---|---|
 | MCU | ESP32-S3 N16R8 |
 | Flash | 16 MB |
-| PSRAM | 8 MB Octal PSRAM |
-| Audio DAC | PCM5102A, I²S |
-| Display | 0.96-inch SSD1306 OLED, I²C |
+| PSRAM | 8 MB Octal |
+| Audio DAC | PCM5102A over I²S |
+| Display | 0.96-inch SSD1306 OLED, 128×64, I²C |
 | RGB status LED | GPIO 48 |
-| Network | Wi-Fi |
+| Network | 2.4 GHz Wi-Fi |
 
 ### Wiring
 
-| ESP32-S3 N16R8 | PCM5102A | SSD1306 OLED |
+| ESP32-S3 GPIO | PCM5102A | SSD1306 OLED |
 |---|---|---|
 | GPIO 8 | SCK / MCLK | |
 | GPIO 11 | BCK / BCLK | |
@@ -41,100 +81,65 @@ This repository is dedicated to ESP32-S3 N16R8 firmware. It builds the supported
 | GPIO 12 | DIN | |
 | GPIO 1 | | SDA |
 | GPIO 2 | | SCL |
-| 3.3 V | VCC | VCC |
+| 3.3 V | | VCC |
 | GND | GND | GND |
 
-The OLED's default I²C address is `0x3C`. The standard pin assignments and product profile are defined in `config/sdkconfig.defaults.esp32s3` and `config/sdkconfig.defaults.airplay-s3`.
+The OLED's default I²C address is `0x3C`. The PCM5102A can generate its own master clock, so its SCK connection may be optional depending on the DAC module. Check the labels and power requirements of your specific board and DAC before wiring. Do not connect the DAC's analog outputs to the ESP32.
 
-Check the labels on your particular board before wiring. Do not connect the DAC's analog outputs to the ESP32.
+### Optional soil sensor wiring
 
-## Plant soil sensor
+The soil-sensor implementation uses configurable GPIO assignments. In the documented N16R8 setup:
 
 | Sensor pin | ESP32-S3 |
 |---|---|
-| VCC | GPIO 5 (powered only while reading; do not use 3.3 V) |
+| VCC / sensor power | GPIO 5 (switched during readings) |
 | GND | GND |
 | AO / AOUT | GPIO 4 |
-| DO | not connected |
+| DO | Not connected |
 
-In the web UI's **Plant soil** card, set the dry point with the clean, dry probe
-in open air, then the wet point with the probe in water up to its line (keep the
-electronics dry). Apple Home shows the moisture as a humidity sensor and raises
-an occupancy sensor when the plant needs water. Enable that sensor's
-notifications in the Home app.
+Do not power the sensor from the ESP32's 3.3 V pin when using this switched-power arrangement. Keep the sensor electronics dry.
 
-## First boot and Wi-Fi setup
+## First boot
 
-1. Power on the ESP32-S3.
-2. If Wi-Fi has not been configured, connect to the device's **AuraLink Setup** Wi-Fi network.
-3. Open [http://192.168.4.1/](http://192.168.4.1/) in a browser.
-4. Enter your Wi-Fi credentials and save.
-5. The device restarts and joins your Wi-Fi network.
+1. Flash the AuraLink factory image to the ESP32-S3.
+2. Power on the board.
+3. If Wi-Fi has not been configured, connect your phone or computer to **AuraLink Setup**.
+4. Open [http://192.168.4.1/](http://192.168.4.1/) in a browser.
+5. Select your home 2.4 GHz Wi-Fi network, enter its password, and save.
+6. AuraLink restarts and joins your network. Open its assigned IP address to access the web control panel.
+7. Select **AuraLink** from the AirPlay output picker on your Apple device.
 
-Use a 2.4 GHz Wi-Fi network for the standard N16R8 profile. Once connected, the web interface is available at the device's network address.
+Configuration is stored in NVS and persists across restarts.
 
-## Apple HomeKit
+## Pair with Apple Home
 
-HomeKit runs natively on the ESP32-S3 using the HomeKit Accessory Protocol over the local Wi-Fi network. It is independent of AuraLink's AirPlay receiver and uses separate pairing storage.
+1. Connect AuraLink and your iPhone or iPad to the same local network.
+2. Open the serial console during first-time HomeKit pairing, or watch the OLED for the pairing code when the accessory enters pairing mode.
+3. In the Apple Home app, choose **Add Accessory**.
+4. Enter the HomeKit setup code shown by AuraLink and finish pairing.
 
-### Pair AuraLink with Apple Home
+The setup code is generated per device and shown during first-time pairing when the accessory has no paired controllers.
 
-1. Make sure AuraLink and your iPhone or iPad are connected to the same local network.
-2. Open the serial console while AuraLink boots for the first time.
-3. Find the line labelled **HomeKit setup code** in the serial output.
-4. In the Apple Home app, choose **Add Accessory** and enter that setup code.
-5. Complete pairing in the Home app.
-
-The setup code and setup identifier are generated per device and stored in non-volatile storage. The setup code is printed to the serial console when the accessory has no paired controllers. It is not displayed in the web log viewer.
-
-### Controls in Apple Home
-
-**Radio**
-
-- AuraLink appears as a Television accessory.
-- The available radio stations are exposed as selectable inputs.
-- Selecting a station starts that station; the playback control can stop or toggle radio playback.
-- The HomeKit station list follows the stations configured in AuraLink, up to 32 entries.
-
-**Status LED**
-
-- AuraLink also exposes a Lightbulb accessory named **Status LED**.
-- The **On** switch enables or disables all status, error, and RGB LED outputs together.
-- The **Brightness** slider adjusts LED brightness.
-
-The HomeKit radio accessory intentionally does **not** expose a TelevisionSpeaker service, volume slider, or mute control. Audio volume is controlled by the active AirPlay sender on iPhone, iPad, or Mac.
-
-Internet radio always uses a fixed **0 dB** output level. This is not a HomeKit volume control.
-
-## Web interface
-
-Open AuraLink's IP address in a browser after it joins your Wi-Fi network. The web interface provides device configuration and status, including:
-
-- Wi-Fi setup and connection information.
-- Internet-radio station configuration and playback.
-- LED brightness.
-- Playback status and live logs.
-
-Radio station entries are stored in NVS. When the station list changes, HomeKit refreshes its available inputs.
-
-## Build firmware
+## Build and flash
 
 ### Download a prebuilt firmware image
+
+GitHub Actions builds the standard ESP32-S3 N16R8 firmware.
 
 1. Open the repository's [Actions](https://github.com/XistinLucifer/AuraLink/actions) page.
 2. Open the latest successful **Build AuraLink ESP32-S3 firmware** run.
 3. Download the **AuraLink-ESP32S3-N16R8** artifact.
-4. Extract the archive and flash `AuraLink-ESP32S3-N16R8-factory.bin` to the ESP32-S3 at address `0x0`.
+4. Extract the archive and flash `AuraLink-ESP32S3-N16R8-factory.bin` at address `0x0`.
 
-The factory image is a merged image containing the application and the required flash data. Flashing is a separate step; GitHub Actions does not program your physical board.
+The factory image is a merged image containing the application and required flash data. GitHub Actions builds the image; it does not program your physical board.
 
-### Build locally
+### Build locally with ESP-IDF
 
 Requirements:
 
-- ESP-IDF **v6.1 or newer**.
-- ESP32-S3 toolchain and Python environment installed by ESP-IDF.
-- Git, with submodules initialized.
+- ESP-IDF **v6.1**.
+- ESP32-S3 toolchain and the Python environment installed by ESP-IDF.
+- Git with submodule support.
 
 Clone the repository and its submodules:
 
@@ -146,39 +151,67 @@ cd AuraLink
 Build the standard N16R8 profile:
 
 ```bash
+idf.py set-target esp32s3
 idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3" build
 ```
 
-To create a merged factory image after the build:
+Create a merged factory image:
 
 ```bash
 cd build
 esptool.py --chip esp32s3 merge_bin --format raw -o AuraLink-ESP32S3-N16R8-factory.bin $(cat flash_args)
 ```
 
-The GitHub Actions workflow runs the HomeKit host tests before building the firmware with ESP-IDF v6.1. It also uploads the generated factory image, `sdkconfig`, partition table, and dependency lockfile as workflow artifacts.
+To flash directly over USB, connect the board and run:
 
-## Audio behavior
+```bash
+idf.py -p /dev/ttyUSB0 flash
+```
 
-AirPlay and internet radio share the device's audio output path. When AirPlay takes over, active internet-radio playback is stopped. The radio does not automatically resume when the AirPlay session ends.
+Replace `/dev/ttyUSB0` with your system's serial port. For the merged factory image, use your preferred ESP32 flashing tool and write it at address `0x0`.
 
-Internet radio plays at a fixed 0 dB output level. AirPlay volume is session-specific: iPhone, iPad, and Mac volume controls are honored through the AirPlay 2 RTSP volume path and are not saved as a device-wide setting. HomeKit does not provide a volume or mute slider.
+## Continuous integration and tests
 
-## Project structure and dependencies
+The GitHub Actions workflow runs on pushes and can also be started manually. It checks out the repository and submodules, runs the HomeKit, OLED-display, and soil-sensor host tests, builds the ESP32-S3 firmware with ESP-IDF 6.1, and uploads the factory image and build configuration artifacts.
 
-- `main/`: application, AirPlay receiver, radio, playback control, web server, LEDs, and HomeKit integration.
-- `main/homekit/`: native HomeKit accessory server and state synchronization.
-- `config/`: ESP-IDF defaults and board/product profiles.
-- `components/`: board support, DAC, display, and shared components.
-- `data/`: web interface assets.
-- `tests/homekit/`: host-side HomeKit tests.
+## Project layout
 
-The native HomeKit implementation uses the Espressif [esp-homekit-sdk](https://github.com/espressif/esp-homekit-sdk) as a submodule. Its pairing data is kept separate from the AirPlay HAP implementation under `main/hap/`.
+```text
+AuraLink/
+├── main/
+│   ├── audio/          # AirPlay audio reception, decoding, buffering and timing
+│   ├── homekit/        # Native HomeKit accessories and state synchronization
+│   ├── hap/            # AirPlay HAP pairing and cryptography
+│   ├── network/        # Wi-Fi, mDNS, PTP, NTP, DNS and web server
+│   ├── rtsp/           # AirPlay RTSP server and session handling
+│   ├── radio.c         # Internet-radio station and stream handling
+│   ├── soil.c          # Optional soil-moisture monitoring
+│   ├── led.c           # Status LED control
+│   └── main.c          # Startup and audio-source coordination
+├── components/         # Board support, DAC, display and shared components
+├── config/             # ESP-IDF defaults and N16R8 product profile
+├── data/www/           # Web control-panel assets
+├── docs/               # Hardware, setup, feature and architecture guides
+├── tests/              # Host-side component tests
+└── .github/workflows/  # CI firmware build
+```
 
-The upstream AirPlay receiver implementation is based on [rbouteiller/airplay-esp32](https://github.com/rbouteiller/airplay-esp32), pinned from commit [`35be6fcb58f7224a50b9f8500482fa8a2a989307`](https://github.com/rbouteiller/airplay-esp32/commit/35be6fcb58f7224a50b9f8500482fa8a2a989307). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for third-party components and their licenses.
+## Audio behaviour and limitations
+
+- AirPlay and internet radio share the same I²S audio output. They are not mixed together.
+- AirPlay takes priority and stops active radio playback.
+- AirPlay volume follows the active sender's volume setting.
+- Internet radio uses a fixed 0 dB output level.
+- The standard firmware target is ESP32-S3 N16R8 with PCM5102A, SSD1306 OLED, Wi-Fi, AirPlay, internet radio, and native HomeKit. Other board families and optional platform components in the wider source tree are not part of this standard build.
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request. The project uses clang-format for C and header files, and contributions are distributed under the project's licensing terms.
 
 ## License and acknowledgements
 
-This project is licensed under [GPL-3.0-or-later](LICENSE), with the additional permission described in [LICENSE-EXCEPTION](LICENSE-EXCEPTION).
+AuraLink is licensed under [GPL-3.0-or-later](LICENSE), with the additional permission described in [LICENSE-EXCEPTION](LICENSE-EXCEPTION).
+
+The AirPlay receiver is based on [rbouteiller/airplay-esp32](https://github.com/rbouteiller/airplay-esp32), pinned to commit [35be6fcb58f7224a50b9f8500482fa8a2a989307](https://github.com/rbouteiller/airplay-esp32/commit/35be6fcb58f7224a50b9f8500482fa8a2a989307). Native HomeKit uses Espressif's [esp-homekit-sdk](https://github.com/espressif/esp-homekit-sdk) submodule. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for third-party components and their licenses.
 
 AirPlay, Apple, and HomeKit are trademarks of Apple Inc. AuraLink is an independent project and is not affiliated with, endorsed by, or sponsored by Apple Inc.
