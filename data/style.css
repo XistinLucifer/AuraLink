@@ -177,7 +177,8 @@ input::placeholder { color: #aeb4c6; }
     .memory-values { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-\n
+
+
 /* AuraLink glass + migrating blue morphos background */
 :root {
   color-scheme: dark;
