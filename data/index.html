@@ -41,7 +41,16 @@
         }
     </style>
 </head>
-<body>
+<body>\n
+<canvas id="butterfly-background" aria-hidden="true"></canvas>
+<svg class="auralink-filter-defs" width="0" height="0" aria-hidden="true">
+  <filter id="auralink-liquid-glass" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="11" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
 
 <!-- icons -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -863,5 +872,113 @@
     show(location.hash.slice(1) || (location.pathname === '/network' ? 'wifi' : 'overview'));
 </script>
 
-</body>
+
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('butterfly-background');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return;
+  var butterflies = [];
+  var width = 0, height = 0, dpr = 1, last = 0, frame = 0;
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (/Chrome\//.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent)) {
+    document.documentElement.classList.add('liquid-glass');
+  }
+  function random(min, max) { return min + Math.random() * (max - min); }
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth; height = window.innerHeight;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var count = Math.max(9, Math.min(25, Math.round(width * height / 52000)));
+    while (butterflies.length < count) butterflies.push(makeButterfly(true));
+    butterflies.length = count;
+  }
+  function makeButterfly(initial) {
+    var depth = random(.35, 1);
+    return {
+      x: initial ? random(0, width || 1) : -40,
+      y: random(0, height || 1),
+      size: random(12, 25) * depth,
+      speed: random(12, 30) * depth,
+      drift: random(7, 24),
+      phase: random(0, Math.PI * 2),
+      flap: random(2.2, 3.4),
+      sway: random(0, Math.PI * 2),
+      alpha: random(.24, .72) * depth,
+      hue: random(205, 222),
+      depth: depth
+    };
+  }
+  function wingPath(side, span, lift) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(side * span * .22, -span * (.46 + lift), side * span * .78, -span * (.58 + lift), side * span, -span * .08);
+    ctx.bezierCurveTo(side * span * .82, span * .24, side * span * .42, span * .27, 0, span * .08);
+    ctx.closePath();
+  }
+  function drawButterfly(b, time) {
+    var beat = Math.cos(time * b.flap + b.phase);
+    var open = .25 + Math.abs(beat) * .75;
+    var x = b.x, y = b.y + Math.sin(time * .7 + b.sway) * b.drift;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(time * .55 + b.sway) * .16);
+    ctx.scale(1, .55 + open * .45);
+    ctx.globalAlpha = b.alpha;
+    var span = b.size;
+    var blue = 'hsl(' + b.hue + ', 95%, 67%)';
+    var deep = 'hsl(' + (b.hue + 8) + ', 65%, 24%)';
+    [-1, 1].forEach(function (side) {
+      ctx.save();
+      ctx.scale(side, 1);
+      wingPath(1, span, open * .12);
+      var gradient = ctx.createLinearGradient(0, -span * .6, span, span * .2);
+      gradient.addColorStop(0, '#b8dcff');
+      gradient.addColorStop(.32, blue);
+      gradient.addColorStop(1, deep);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(190,220,255,.62)';
+      ctx.lineWidth = Math.max(.45, b.size * .035);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(12,24,60,.7)';
+      ctx.beginPath(); ctx.ellipse(span * .78, -span * .04, span * .055, span * .035, -.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    ctx.strokeStyle = 'rgba(220,235,255,.9)';
+    ctx.lineWidth = Math.max(.7, b.size * .055);
+    ctx.beginPath(); ctx.moveTo(0, -span * .18); ctx.lineTo(0, span * .28); ctx.stroke();
+    ctx.fillStyle = '#dceaff';
+    ctx.beginPath(); ctx.arc(0, -span * .22, Math.max(1, span * .065), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  function draw(timestamp) {
+    if (reduceMotion) {
+      if (!frame) butterflies.forEach(function (b) { drawButterfly(b, 1); });
+      return;
+    }
+    var dt = Math.min(.04, (timestamp - (last || timestamp)) / 1000);
+    last = timestamp;
+    var time = timestamp / 1000;
+    ctx.clearRect(0, 0, width, height);
+    butterflies.forEach(function (b) {
+      b.x += b.speed * dt;
+      b.y += Math.sin(time * .55 + b.sway) * b.drift * dt * .7;
+      if (b.x > width + 45) { Object.assign(b, makeButterfly(false)); b.y = random(0, height); }
+      drawButterfly(b, time);
+    });
+    frame = window.requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize', resize, { passive: true });
+  resize();
+  frame = window.requestAnimationFrame(draw);
+})();
+</script>
+\n</body>
 </html>
