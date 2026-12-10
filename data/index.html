@@ -7,9 +7,6 @@
     <title>AuraLink Configuration</title>
     <link rel="stylesheet" href="/style.css">
     <style>
-        .now-playing-layout { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-        .now-playing-info { min-width: 0; flex: 1; }
-        .now-playing-art { display: block; width: 156px; height: 156px; flex: none; object-fit: cover; border-radius: 20px; box-shadow: 0 8px 22px rgba(70, 60, 140, .14); }
         .wifi-scan-tools, .logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
         .wifi-networks { display: grid; gap: 8px; margin-top: 14px; }
         .wifi-network { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -35,8 +32,6 @@
         .radio-state { min-height: 1.2em; color: var(--muted); }
         .radio-state.error { color: #b03b47; }
         @media (max-width: 520px) {
-            .now-playing-layout { gap: 14px; }
-            .now-playing-art { width: 104px; height: 104px; border-radius: 16px; }
             .radio-station { align-items: flex-start; flex-direction: column; }
         }
     </style>
@@ -138,16 +133,6 @@
                     <div class="memory-note" id="memory-note">Waiting for memory information…</div>
                 </div>
 
-                <div class="card now-playing-card">
-                    <div class="section-heading"><div><h2>Now playing</h2><p class="hint">Current audio output</p></div><span class="playing-indicator" id="playing-indicator">Idle</span></div>
-                    <div class="now-playing-layout">
-                        <div class="now-playing-info">
-                            <p id="np-title" class="track-title">Nothing playing</p>
-                            <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
-                        </div>
-                        <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
-                    </div>
-                </div>
             </div>
 
             <div class="card" id="soil-card" hidden>
@@ -320,7 +305,6 @@
 <script>
     var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'Display', logs: 'Console logs' };
     var deviceInfo = {};
-    var artworkVersion = null;
     var logSocket = null;
     var logReconnectTimer = null;
     var logPartial = '';
@@ -632,27 +616,6 @@
         logFollow = atBottom;
     });
 
-    function refreshArtwork(playback) {
-        var image = document.getElementById('np-artwork');
-        if (!playback.has_artwork) {
-            image.classList.add('hidden');
-            image.removeAttribute('src');
-            artworkVersion = null;
-            return;
-        }
-        var version = Number(playback.artwork_version) || 0;
-        if (version === artworkVersion) return;
-        artworkVersion = version;
-        image.classList.add('hidden');
-        image.onload = function () { image.classList.remove('hidden'); };
-        image.onerror = function () {
-            image.classList.add('hidden');
-            artworkVersion = null;
-        };
-        image.src = '/api/album-art?v=' + encodeURIComponent(version);
-        image.alt = (playback.title || 'Current track') + ' album artwork';
-    }
-
     function formatBytes(bytes) {
         if (!Number.isFinite(Number(bytes))) return '—';
         var value = Math.max(0, Number(bytes));
@@ -726,22 +689,9 @@
             if (deviceInfo.device_name) {
                 field('device_name').placeholder = deviceInfo.device_name;
             }
-            document.getElementById('np-title').textContent =
-                playback.title || 'Nothing playing';
-            document.getElementById('np-artist').textContent =
-                playback.artist || (playback.state === 'idle'
-                    ? 'Track and artist appear here during playback.'
-                    : 'Artist information unavailable.');
-            refreshArtwork(playback);
-            document.getElementById('playing-indicator').textContent = playback.state === 'idle' ? 'Idle' : (playback.source || 'Playing');
             summary();
         } catch (err) {
-            document.getElementById('np-title').textContent = 'Status unavailable';
             document.getElementById('memory-note').textContent = 'Could not load device statistics. Check the receiver connection.';
-            document.getElementById('np-artist').textContent =
-                'Could not reach the receiver. Check its network connection.';
-            document.getElementById('np-artwork').classList.add('hidden');
-            artworkVersion = null;
             console.warn('Could not refresh receiver status:', err);
         }
     }
