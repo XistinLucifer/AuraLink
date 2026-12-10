@@ -233,14 +233,15 @@ html.liquid-glass .radio-station {
   -webkit-backdrop-filter: url(#auralink-liquid-glass) blur(16px) saturate(165%);
   backdrop-filter: url(#auralink-liquid-glass) blur(16px) saturate(165%);
 }
-.brand-mark, .nav-item.active, .stat-icon, .live-pill, .playing-indicator {
+.brand-mark, .stat-icon, .live-pill, .playing-indicator {
   background: rgba(117, 160, 255, .16);
   color: #c5dcff;
   border: 1px solid rgba(170, 201, 255, .18);
   box-shadow: none;
 }
 .nav-item { color: #a9b6cf; }
-.nav-item:hover, .nav-item.active { color: #e4efff; background-color: rgba(125,169,255,.18); }
+.nav-item:hover:not(.active) { color: #e4efff; background-color: rgba(125,169,255,.18); }
+.nav-item.active { color: #e4efff; }
 .top h1, .card h2, .stat-value, .track-title, .system-grid b,
 .memory-heading b, .meta b { color: #f1f5ff; }
 .hint, .small, .field label, .stat-label, .stat-foot, .system-grid span,
@@ -292,7 +293,9 @@ input::placeholder, textarea::placeholder { color: rgba(220,232,255,.48); }
 /* Keep the active navigation highlight snug around its icon. */
 .nav-item { position: relative; }
 .nav-item.active {
+  color: #e4efff;
   background: transparent !important;
+  border-color: transparent !important;
   box-shadow: none !important;
 }
 .nav-item.active::before {
@@ -302,6 +305,8 @@ input::placeholder, textarea::placeholder { color: rgba(220,232,255,.48); }
   border: 1px solid rgba(170, 201, 255, .24);
   border-radius: 15px;
   background: rgba(125, 169, 255, .18);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.12);
   pointer-events: none;
 }
@@ -322,7 +327,7 @@ input::placeholder, textarea::placeholder { color: rgba(220,232,255,.48); }
   display: block;
   flex: none;
   margin: 0;
-  transform: translateY(1px);
+  transform: none;
 }
 .wifi-network:hover,
 .wifi-network:focus-visible,
