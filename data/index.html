@@ -253,7 +253,7 @@
                         <input type="number" value="12" readonly aria-label="DIN pin GPIO 12">
                     </div>
                 </div>
-                <p class="small">SCK / MCLK: GPIO 8. OLED: SDA GPIO 1, SCL GPIO 2. Change pin assignments in the GitHub Actions build defaults before building.</p>
+                <p class="small">DAC SCK / MCLK is tied to GND on the module by default. Leave it grounded and do not connect it to ESP32 GPIO 8. The firmware may generate an unused MCLK signal on GPIO 8. OLED: SDA GPIO 1, SCL GPIO 2. Change pin assignments in the GitHub Actions build defaults before building.</p>
             </div>
             <div class="card">
                 <h2>Device name</h2>

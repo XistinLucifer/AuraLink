@@ -27,7 +27,7 @@ Current wiring:
 
 | Function | ESP32-S3 GPIO |
 |---|---:|
-| PCM5102A SCK/MCLK | 8 |
+| PCM5102A SCK/MCLK pad | Tied to GND on DAC module; do not connect to ESP32 |
 | PCM5102A BCK | 11 |
 | PCM5102A LCK | 13 |
 | PCM5102A DIN | 12 |
@@ -38,6 +38,8 @@ Current wiring:
 | Soil moisture sensor VCC (powered only while reading) | 5 |
 
 The SSD1306 normally uses I²C address `0x3C`.
+
+**DAC clock wiring:** The PCM5102A module's SCK / MCLK pad is shorted to GND by default. Keep it grounded and do not wire it to ESP32 GPIO 8 (or any driven GPIO). The firmware's `CONFIG_I2S_SCK_IO=8` setting may generate an unused MCLK output on GPIO 8; it is not connected to the DAC. The DAC operates using BCK as its clock reference. Do not change the physical wiring to match the optional MCLK output.
 
 PSRAM is required. The AirPlay receive/decode pipeline uses external RAM for its buffering and working memory. Keep task stacks in internal RAM; follow the allocation conventions in `main/spiram_task.h`.
 
