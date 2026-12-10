@@ -564,8 +564,7 @@
         var output = document.getElementById('console-output');
         var atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 32;
         var text = (logPartial + chunk).replace(/\x1b\[[0-9;]*m/g, '');
-        var lines = text.split('
-');
+        var lines = text.split('\n');
         logPartial = lines.pop();
         lines.forEach(function (line) {
             if (!line) return;
@@ -913,15 +912,14 @@
       flap: random(2.2, 3.4),
       sway: random(0, Math.PI * 2),
       alpha: random(.24, .72) * depth,
-      hue: random(205, 222),
-      depth: depth
+      hue: random(205, 222)
     };
   }
-  function wingPath(side, span, lift) {
+  function wingPath(span, lift) {
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(side * span * .22, -span * (.46 + lift), side * span * .78, -span * (.58 + lift), side * span, -span * .08);
-    ctx.bezierCurveTo(side * span * .82, span * .24, side * span * .42, span * .27, 0, span * .08);
+    ctx.bezierCurveTo(span * .22, -span * (.46 + lift), span * .78, -span * (.58 + lift), span, -span * .08);
+    ctx.bezierCurveTo(span * .82, span * .24, span * .42, span * .27, 0, span * .08);
     ctx.closePath();
   }
   function drawButterfly(b, time) {
@@ -939,7 +937,7 @@
     [-1, 1].forEach(function (side) {
       ctx.save();
       ctx.scale(side, 1);
-      wingPath(1, span, open * .12);
+      wingPath(span, open * .12);
       var gradient = ctx.createLinearGradient(0, -span * .6, span, span * .2);
       gradient.addColorStop(0, '#b8dcff');
       gradient.addColorStop(.32, blue);
@@ -950,18 +948,29 @@
       ctx.lineWidth = Math.max(.45, b.size * .035);
       ctx.stroke();
       ctx.fillStyle = 'rgba(12,24,60,.7)';
-      ctx.beginPath(); ctx.ellipse(span * .78, -span * .04, span * .055, span * .035, -.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(span * .78, -span * .04, span * .055, span * .035, -.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     });
     ctx.strokeStyle = 'rgba(220,235,255,.9)';
     ctx.lineWidth = Math.max(.7, b.size * .055);
-    ctx.beginPath(); ctx.moveTo(0, -span * .18); ctx.lineTo(0, span * .28); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -span * .18);
+    ctx.lineTo(0, span * .28);
+    ctx.stroke();
     ctx.fillStyle = '#dceaff';
-    ctx.beginPath(); ctx.arc(0, -span * .22, Math.max(1, span * .065), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -span * .22, Math.max(1, span * .065), 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
   function draw(timestamp) {
-    if (reduceMotion) {\n      ctx.clearRect(0, 0, width, height);\n      butterflies.forEach(function (b) { drawButterfly(b, 1); });\n      return;\n    }
+    if (reduceMotion) {
+      ctx.clearRect(0, 0, width, height);
+      butterflies.forEach(function (b) { drawButterfly(b, 1); });
+      return;
+    }
     var dt = Math.min(.04, (timestamp - (last || timestamp)) / 1000);
     last = timestamp;
     var time = timestamp / 1000;
