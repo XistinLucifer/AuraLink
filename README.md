@@ -75,7 +75,7 @@ The repository's standard firmware target is:
 
 | ESP32-S3 GPIO | PCM5102A | SSD1306 OLED |
 |---|---|---|
-| GPIO 8 | SCK / MCLK | |
+| Not connected | SCK / MCLK (tied to GND on the DAC module by default) | |
 | GPIO 11 | BCK / BCLK | |
 | GPIO 13 | LCK / LRCK | |
 | GPIO 12 | DIN | |
@@ -84,7 +84,7 @@ The repository's standard firmware target is:
 | 3.3 V | | VCC |
 | GND | GND | GND |
 
-The OLED's default I²C address is `0x3C`. The PCM5102A can generate its own master clock, so its SCK connection may be optional depending on the DAC module. Check the labels and power requirements of your specific board and DAC before wiring. Do not connect the DAC's analog outputs to the ESP32.
+The OLED's default I²C address is `0x3C`. **The PCM5102A module's SCK / MCLK pad is shorted to GND by default. Leave this pad connected to GND and do not connect it to ESP32 GPIO 8 or any other driven GPIO.** AuraLink's firmware may generate an optional I²S master-clock signal on GPIO 8, but that signal is not connected to the DAC. The DAC uses BCK as its clock reference. Check the labels and power requirements of your specific board and DAC before wiring. Do not connect the DAC's analog outputs to the ESP32.
 
 ### Optional soil sensor wiring
 
