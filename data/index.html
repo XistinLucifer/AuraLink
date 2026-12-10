@@ -7,13 +7,10 @@
     <title>AuraLink Configuration</title>
     <link rel="stylesheet" href="/style.css">
     <style>
-        .now-playing-layout { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-        .now-playing-info { min-width: 0; flex: 1; }
-        .now-playing-art { display: block; width: 156px; height: 156px; flex: none; object-fit: cover; border-radius: 20px; box-shadow: 0 8px 22px rgba(70, 60, 140, .14); }
         .wifi-scan-tools, .logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
         .wifi-networks { display: grid; gap: 8px; margin-top: 14px; }
         .wifi-network { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-        .wifi-network:hover { border-color: var(--accent); background: #fff; }
+        .wifi-network:hover, .wifi-network:focus-visible, .wifi-network.active { border-color: rgba(155,190,255,.62); background: rgba(112,157,255,.19); color: #f1f6ff; outline: none; }
         .wifi-network:disabled { cursor: default; opacity: .7; }
         .wifi-network-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
         .wifi-network-meta { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -35,13 +32,21 @@
         .radio-state { min-height: 1.2em; color: var(--muted); }
         .radio-state.error { color: #b03b47; }
         @media (max-width: 520px) {
-            .now-playing-layout { gap: 14px; }
-            .now-playing-art { width: 104px; height: 104px; border-radius: 16px; }
             .radio-station { align-items: flex-start; flex-direction: column; }
         }
     </style>
 </head>
 <body>
+
+<canvas id="butterfly-background" aria-hidden="true"></canvas>
+<svg class="auralink-filter-defs" width="0" height="0" aria-hidden="true">
+  <filter id="auralink-liquid-glass" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="11" result="noise"/>
+    <feGaussianBlur in="noise" stdDeviation="2" result="map"/>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
 
 <!-- icons -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -128,18 +133,6 @@
                     <div class="memory-note" id="memory-note">Waiting for memory information…</div>
                 </div>
 
-                <div class="card now-playing-card">
-                    <div class="section-heading"><div><h2>Now playing</h2><p class="hint">Current audio output</p></div><span class="playing-indicator" id="playing-indicator">Idle</span></div>
-                    <div class="now-playing-layout">
-                        <div class="now-playing-info">
-                            <p id="np-title" class="track-title">Nothing playing</p>
-                            <p id="np-artist" class="hint" style="margin:0">Track and artist appear here during playback.</p>
-                        </div>
-                        <img id="np-artwork" class="now-playing-art hidden" alt="Current track album artwork">
-                    </div>
-                </div>
-            </div>
-
             <div class="card" id="soil-card" hidden>
                 <div class="section-heading"><div><h2>Plant soil</h2><p class="hint">Snake plant moisture, read every 10 minutes</p></div><span class="playing-indicator" id="soil-badge">—</span></div>
                 <p id="soil-value" class="track-title">—</p>
@@ -153,6 +146,8 @@
                     <label for="soil-alert">Water when moisture is at or below (%)</label>
                     <input id="soil-alert" type="number" min="5" max="80" onchange="soilPost({alert_percent: Number(this.value)})">
                 </div>
+            </div>
+
             </div>
 
             <div class="card system-card">
@@ -310,7 +305,6 @@
 <script>
     var TITLES = { overview: 'Overview', wifi: 'Wi-Fi settings', audio: 'Audio', display: 'Display', logs: 'Console logs' };
     var deviceInfo = {};
-    var artworkVersion = null;
     var logSocket = null;
     var logReconnectTimer = null;
     var logPartial = '';
@@ -532,6 +526,10 @@
                 row.appendChild(name);
                 row.appendChild(meta);
                 row.addEventListener('click', function () {
+                    results.querySelectorAll('.wifi-network.active').forEach(function (item) {
+                        item.classList.remove('active');
+                    });
+                    row.classList.add('active');
                     field('ssid').value = network.ssid;
                     field('password').focus();
                 });
@@ -622,27 +620,6 @@
         logFollow = atBottom;
     });
 
-    function refreshArtwork(playback) {
-        var image = document.getElementById('np-artwork');
-        if (!playback.has_artwork) {
-            image.classList.add('hidden');
-            image.removeAttribute('src');
-            artworkVersion = null;
-            return;
-        }
-        var version = Number(playback.artwork_version) || 0;
-        if (version === artworkVersion) return;
-        artworkVersion = version;
-        image.classList.add('hidden');
-        image.onload = function () { image.classList.remove('hidden'); };
-        image.onerror = function () {
-            image.classList.add('hidden');
-            artworkVersion = null;
-        };
-        image.src = '/api/album-art?v=' + encodeURIComponent(version);
-        image.alt = (playback.title || 'Current track') + ' album artwork';
-    }
-
     function formatBytes(bytes) {
         if (!Number.isFinite(Number(bytes))) return '—';
         var value = Math.max(0, Number(bytes));
@@ -716,22 +693,9 @@
             if (deviceInfo.device_name) {
                 field('device_name').placeholder = deviceInfo.device_name;
             }
-            document.getElementById('np-title').textContent =
-                playback.title || 'Nothing playing';
-            document.getElementById('np-artist').textContent =
-                playback.artist || (playback.state === 'idle'
-                    ? 'Track and artist appear here during playback.'
-                    : 'Artist information unavailable.');
-            refreshArtwork(playback);
-            document.getElementById('playing-indicator').textContent = playback.state === 'idle' ? 'Idle' : (playback.source || 'Playing');
             summary();
         } catch (err) {
-            document.getElementById('np-title').textContent = 'Status unavailable';
             document.getElementById('memory-note').textContent = 'Could not load device statistics. Check the receiver connection.';
-            document.getElementById('np-artist').textContent =
-                'Could not reach the receiver. Check its network connection.';
-            document.getElementById('np-artwork').classList.add('hidden');
-            artworkVersion = null;
             console.warn('Could not refresh receiver status:', err);
         }
     }
@@ -861,6 +825,237 @@
         }
     });
     show(location.hash.slice(1) || (location.pathname === '/network' ? 'wifi' : 'overview'));
+</script>
+
+
+<script>
+/*
+ * AuraLink ASCII butterfly background.
+ * Butterfly silhouette, wingbeat, flutter, glide and migration behaviour are
+ * adapted from DesignerStephen1/ascii-animals (MIT):
+ * https://github.com/DesignerStephen1/ascii-animals
+ */
+(function () {
+  'use strict';
+  var canvas = document.getElementById('butterfly-background');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return;
+
+  var flock = [];
+  var width = 0, height = 0, dpr = 1, last = 0, elapsed = 0, raf = 0;
+  var visible = true, disposed = false;
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  var TAU = Math.PI * 2;
+  var FORE = { from: -.30, to: 1.0, reach: .56, peak: .55, round: .5, scallop: 0 };
+  var HIND = { from: -1.45, to: .15, reach: .44, peak: .48, round: .42, scallop: .04 };
+  var FONT = '600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  var glyphs = ' .,:;irsXA253hMHGS#9B&@';
+
+  if (/Chrome\//.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent)) {
+    document.documentElement.classList.add('liquid-glass');
+  }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lobeReach(l, phi, t) {
+    if (t <= 0 || t >= 1) return 0;
+    var s = t < l.peak ? (t / l.peak) * .5 : .5 + ((t - l.peak) / (1 - l.peak)) * .5;
+    var r = l.reach * Math.pow(Math.sin(Math.PI * s), l.round);
+    return l.scallop ? r * (1 - l.scallop * (.5 + .5 * Math.cos(t * Math.PI * 14))) : r;
+  }
+  function insideLobe(l, du, vw) {
+    var phi = Math.atan2(du, vw);
+    var t = (phi - l.from) / (l.to - l.from);
+    var reach = lobeReach(l, phi, t);
+    var radius = Math.hypot(du, vw);
+    return radius <= reach && reach > 0 ? { t: t, r: radius / reach } : null;
+  }
+  function bodyWidth(u) {
+    if (u > .17 || u < -.32) return 0;
+    if (u > .11) return Math.sqrt(Math.max(0, .03 * .03 - (u - .14) * (u - .14)));
+    if (u > -.04) return .034;
+    return .03 * (1 - .6 * ((-.04 - u) / .28));
+  }
+  function makeButterfly(initial) {
+    var roll = Math.pow(Math.random(), 1.7);
+    var depth = .18 + roll * .82;
+    return {
+      x: initial ? rand(-width * .1, width * 1.05) : -width * .08 - rand(10, 100),
+      y: initial ? rand(0, height) : rand(height * .25, height * .9),
+      depth: depth,
+      span: rand(35, 76) * (.52 + depth * .48),
+      speed: rand(34, 62) * (.35 + depth * .65),
+      heading: -Math.PI * .24 + rand(-.12, .12),
+      bias: rand(-1, 1),
+      phase: rand(0, TAU),
+      open: 1,
+      glide: 0,
+      glideUntil: 0,
+      flutterX: 0,
+      flutterY: 0,
+      sway: rand(0, TAU),
+      id: Math.random() * 10000,
+      alpha: .18 + depth * .72
+    };
+  }
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var count = clamp(Math.round(width * height / 36000), 12, 38);
+    while (flock.length < count) flock.push(makeButterfly(true));
+    flock.length = count;
+  }
+  function step(dt) {
+    elapsed += dt;
+    var course = -Math.PI * .24 + Math.sin(elapsed * .11) * .035;
+    for (var i = 0; i < flock.length; i++) {
+      var b = flock[i];
+      var cruise = b.speed * (.78 + .22 * Math.sin(elapsed * .35 + b.sway));
+      var kick = Math.sqrt(dt) * 34 * (1 - .8 * b.glide) * (.5 + .5 * b.depth);
+      b.flutterX += -b.flutterX * 3 * dt + rand(-kick, kick);
+      b.flutterY += -b.flutterY * 3 * dt + rand(-kick, kick);
+      var downstroke = Math.max(0, -Math.sin(b.phase)) * (1 - b.glide);
+      b.x += (Math.cos(course + b.bias * .055) * cruise + b.flutterX +
+        Math.cos(course) * downstroke * cruise * .42) * dt;
+      b.y += (Math.sin(course + b.bias * .055) * cruise + b.flutterY +
+        Math.sin(course) * downstroke * cruise * .42) * dt;
+      if (b.x > width + b.span * 2 || b.y < -b.span * 2) {
+        Object.assign(b, makeButterfly(false));
+        b.x = -b.span * 2;
+      }
+      if (b.glide < .5 && elapsed > b.glideUntil && Math.random() < .35 * dt * 2.75) {
+        b.glideUntil = elapsed + rand(.5, 1.4);
+      }
+      b.glide += ((elapsed < b.glideUntil ? 1 : 0) - b.glide) * Math.min(1, dt * 6);
+      var urgency = clamp(cruise / (b.speed * 1.8), 0, 1);
+      b.phase += dt * TAU * 2.6 * (1 + .6 * urgency) * (1 - .9 * b.glide);
+      var beat = Math.pow(.5 + .5 * Math.cos(b.phase), .8);
+      b.open = .1 + .9 * (beat * (1 - b.glide) + .96 * b.glide);
+      b.heading += (course + b.bias * .055 - b.heading) * Math.min(1, dt * 2.5);
+    }
+    flock.sort(function (a, b) { return a.depth - b.depth; });
+  }
+  function paintButterfly(b) {
+    var span = b.span;
+    var open = Math.max(.08, b.open);
+    var c = Math.cos(b.heading), s = Math.sin(b.heading);
+    var x0 = b.x, y0 = b.y;
+    var radius = span * .62;
+    var cellW = 10, cellH = 16;
+    var left = Math.max(0, Math.floor((x0 - radius) / cellW));
+    var right = Math.min(Math.ceil(width / cellW), Math.ceil((x0 + radius) / cellW));
+    var top = Math.max(0, Math.floor((y0 - radius) / cellH));
+    var bottom = Math.min(Math.ceil(height / cellH), Math.ceil((y0 + radius) / cellH));
+    var fog = 1 - b.alpha;
+    for (var row = top; row < bottom; row++) {
+      for (var col = left; col < right; col++) {
+        var px = col * cellW + cellW * .5 - x0;
+        var py = row * cellH + cellH * .5 - y0;
+        var u = (px * c + py * s) / span;
+        var v = (py * c - px * s) / span;
+        var av = Math.abs(v);
+        var bw = bodyWidth(u);
+        var body = bw > 0 && av <= Math.max(bw, cellW * .4 / span);
+        var part = null;
+        if (!body) {
+          var vw = av / open;
+          part = insideLobe(FORE, u - .06, vw);
+          if (!part) part = insideLobe(HIND, u + .02, vw);
+          if (!part) continue;
+        }
+        var color, fill, density;
+        if (body) {
+          color = 'rgba(224,238,255,' + (.8 * b.alpha) + ')';
+          fill = 'rgba(21,34,70,' + (.86 * b.alpha) + ')';
+          density = .8;
+        } else {
+          var edge = part.r > .86;
+          var spot = part.r > .86 && part.r < .95 && Math.abs(((part.t * 5) % 1) - .5) < .14 && u > 0;
+          var root = part.r < .08 || (part.t > .9 && u > 0);
+          var lum = clamp(1 - part.r * .38 + .08 * Math.sin(elapsed * 2.2 + u * 9 + v * 6), .35, 1);
+          color = spot ? 'rgba(245,249,255,' + (.9 * b.alpha) + ')' :
+            edge || root ? 'rgba(27,40,82,' + (.94 * b.alpha) + ')' :
+            'rgba(' + Math.round(65 * lum) + ',' + Math.round(157 * lum) + ',255,' + (.98 * b.alpha) + ')';
+          fill = edge || root ? 'rgba(8,17,42,' + (.82 * b.alpha) + ')' :
+            'rgba(14,48,115,' + (.84 * b.alpha) + ')';
+          density = edge ? .85 : clamp(.92 - part.r * .35, .35, .9);
+        }
+        var glyphIndex = clamp(Math.floor(density * (glyphs.length - 1)), 0, glyphs.length - 1);
+        ctx.fillStyle = fill;
+        ctx.fillRect(col * cellW + .5, row * cellH + .5, cellW - 1, cellH - 1);
+        ctx.fillStyle = color;
+        ctx.font = FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyphs.charAt(glyphIndex), col * cellW + cellW / 2, row * cellH + cellH / 2 + .5);
+      }
+    }
+    // Antennae with clubbed tips, following the butterfly's heading.
+    var headX = x0 + Math.cos(b.heading) * span * .15;
+    var headY = y0 + Math.sin(b.heading) * span * .15;
+    var side = span * .15;
+    ctx.strokeStyle = 'rgba(218,235,255,' + (.7 * b.alpha) + ')';
+    ctx.lineWidth = 1;
+    for (var sign = -1; sign <= 1; sign += 2) {
+      ctx.beginPath();
+      ctx.moveTo(headX, headY);
+      ctx.lineTo(headX + Math.cos(b.heading + sign * .65) * side, headY + Math.sin(b.heading + sign * .65) * side);
+      ctx.stroke();
+    }
+  }
+  function render() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.font = FONT;
+    for (var i = 0; i < flock.length; i++) paintButterfly(flock[i]);
+  }
+  function draw(timestamp) {
+    if (disposed || !visible) return;
+    if (reduceMotion && reduceMotion.matches) {
+      render();
+      return;
+    }
+    var dt = Math.min(.04, (timestamp - (last || timestamp)) / 1000);
+    last = timestamp;
+    step(dt);
+    render();
+    raf = window.requestAnimationFrame(draw);
+  }
+  function onMotionChange() {
+    window.cancelAnimationFrame(raf);
+    last = 0;
+    if (reduceMotion && reduceMotion.matches) render();
+    else if (visible) raf = window.requestAnimationFrame(draw);
+  }
+  var observer = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    visible = entries[0].isIntersecting;
+    if (visible && !(reduceMotion && reduceMotion.matches)) {
+      last = 0;
+      raf = window.requestAnimationFrame(draw);
+    } else window.cancelAnimationFrame(raf);
+  }) : null;
+  window.addEventListener('resize', resize, { passive: true });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) window.cancelAnimationFrame(raf);
+    else if (visible && !(reduceMotion && reduceMotion.matches)) { last = 0; raf = window.requestAnimationFrame(draw); }
+  });
+  if (reduceMotion) reduceMotion.addEventListener('change', onMotionChange);
+  if (observer) observer.observe(canvas);
+  resize();
+  if (reduceMotion && reduceMotion.matches) render();
+  else raf = window.requestAnimationFrame(draw);
+  window.addEventListener('pagehide', function () {
+    disposed = true;
+    window.cancelAnimationFrame(raf);
+    if (observer) observer.disconnect();
+    window.removeEventListener('resize', resize);
+  }, { once: true });
+})();
 </script>
 
 </body>
