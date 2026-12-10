@@ -961,10 +961,7 @@
     ctx.restore();
   }
   function draw(timestamp) {
-    if (reduceMotion) {
-      if (!frame) butterflies.forEach(function (b) { drawButterfly(b, 1); });
-      return;
-    }
+    if (reduceMotion) {\n      ctx.clearRect(0, 0, width, height);\n      butterflies.forEach(function (b) { drawButterfly(b, 1); });\n      return;\n    }
     var dt = Math.min(.04, (timestamp - (last || timestamp)) / 1000);
     last = timestamp;
     var time = timestamp / 1000;
