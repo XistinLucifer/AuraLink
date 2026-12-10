@@ -133,8 +133,6 @@
                     <div class="memory-note" id="memory-note">Waiting for memory information…</div>
                 </div>
 
-            </div>
-
             <div class="card" id="soil-card" hidden>
                 <div class="section-heading"><div><h2>Plant soil</h2><p class="hint">Snake plant moisture, read every 10 minutes</p></div><span class="playing-indicator" id="soil-badge">—</span></div>
                 <p id="soil-value" class="track-title">—</p>
@@ -148,6 +146,8 @@
                     <label for="soil-alert">Water when moisture is at or below (%)</label>
                     <input id="soil-alert" type="number" min="5" max="80" onchange="soilPost({alert_percent: Number(this.value)})">
                 </div>
+            </div>
+
             </div>
 
             <div class="card system-card">
