@@ -10,7 +10,7 @@
         .wifi-scan-tools, .logs-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
         .wifi-networks { display: grid; gap: 8px; margin-top: 14px; }
         .wifi-network { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-        .wifi-network:hover { border-color: var(--accent); background: #fff; }
+        .wifi-network:hover, .wifi-network:focus-visible, .wifi-network.active { border-color: rgba(155,190,255,.62); background: rgba(112,157,255,.19); color: #f1f6ff; outline: none; }
         .wifi-network:disabled { cursor: default; opacity: .7; }
         .wifi-network-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
         .wifi-network-meta { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
@@ -526,6 +526,10 @@
                 row.appendChild(name);
                 row.appendChild(meta);
                 row.addEventListener('click', function () {
+                    results.querySelectorAll('.wifi-network.active').forEach(function (item) {
+                        item.classList.remove('active');
+                    });
+                    row.classList.add('active');
                     field('ssid').value = network.ssid;
                     field('password').focus();
                 });
