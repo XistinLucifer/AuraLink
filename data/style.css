@@ -112,9 +112,6 @@ input::placeholder { color: #aeb4c6; }
 .psram-fill { background: linear-gradient(90deg,#289e80,#66c9a8); }
 .memory-values { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
 .memory-note { margin-top: 18px; padding: 11px 13px; border-radius: 12px; background: #f6f7fc; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.now-playing-layout { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 130px; }
-.now-playing-info { min-width: 0; flex: 1; }
-.now-playing-art { display: block; width: 118px; height: 118px; flex: none; object-fit: cover; border-radius: 16px; box-shadow: var(--shadow-sm); }
 .track-title { margin: 8px 0 5px; overflow-wrap: anywhere; font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
 .system-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px; }
 .system-grid div { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 13px; background: var(--field); }
@@ -173,7 +170,6 @@ input::placeholder { color: #aeb4c6; }
     .stat-value { font-size: 18px; }
     .system-grid { grid-template-columns: 1fr 1fr; }
     .row3 { grid-template-columns: 1fr; }
-    .now-playing-art { width: 88px; height: 88px; }
     .memory-values { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
