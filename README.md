@@ -86,6 +86,35 @@ The repository's standard firmware target is:
 
 The OLED's default I²C address is `0x3C`. **The PCM5102A module's SCK / MCLK pad is shorted to GND by default. Leave this pad connected to GND and do not connect it to ESP32 GPIO 8 or any other driven GPIO.** AuraLink's firmware may generate an optional I²S master-clock signal on GPIO 8, but that signal is not connected to the DAC. The DAC uses BCK as its clock reference. Check the labels and power requirements of your specific board and DAC before wiring. Do not connect the DAC's analog outputs to the ESP32.
 
+### Optional TFT display (2.8-inch ILI9341, touch)
+
+An additional 240×320 SPI TFT shows an AirPlay **Now Playing** screen (artwork, title, artist, album, progress, duration and an AirPlay status pill) in a landscape "liquid glass" card. It sits beside the OLED, which is unchanged. The touchscreen has exactly one control, a **local mute** button where a player would put play/pause. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers show a placeholder.
+
+Build option: `CONFIG_TFT_DISPLAY_ENABLED` (on in the standard profile; set it to `n`, or add `config/sdkconfig.defaults.no-tft`, to build without any TFT code). All pins below are Kconfig options under *TFT Display*.
+
+The table follows the physical order of the module's 14-pin header, first pin at the top when the header is on the left and the board is viewed from the back, so it can be used on a breadboard where the labels are hidden:
+
+| # | Module pin | ESP32-S3 GPIO | Notes |
+|---|---|---|---|
+| 1 | T_IRQ | GPIO 47 | Pen interrupt, low while touched |
+| 2 | T_DO | GPIO 16 | Touch data out (the only MISO line used) |
+| 3 | T_DIN | GPIO 18 | Same wire as SDI (MOSI) |
+| 4 | T_CS | GPIO 21 | Touch chip select |
+| 5 | T_CLK | GPIO 17 | Same wire as SCK |
+| 6 | SDO (MISO) | not connected | The display is write-only here |
+| 7 | LED (backlight) | GPIO 6 | Driven high after the first frame. If the screen stays black, wire LED to 3.3 V and set `TFT_BL_GPIO` to `-1` |
+| 8 | SCK | GPIO 17 | Same wire as T_CLK |
+| 9 | SDI (MOSI) | GPIO 18 | Same wire as T_DIN |
+| 10 | DC | GPIO 9 | |
+| 11 | RESET | GPIO 15 | |
+| 12 | CS | GPIO 10 | Display chip select |
+| 13 | GND | GND | |
+| 14 | VCC | 3.3 V | Not 5 V |
+
+Pins 5 and 8 share one wire (GPIO 17), as do pins 3 and 9 (GPIO 18): put each pair on one breadboard row and run a single jumper to the ESP32.
+
+The SD-card header pins on the module are not used. Touch is an XPT2046 (also compatible: ADS7843, TSC2046, HR2046), the chip marked on the module looks like an XPT2046 (check yours); if no controller answers, taps are ignored and the display still works. Every tap logs its raw coordinates on the serial console; if the button does not respond where it is drawn, adjust `TFT_TOUCH_SWAP_XY`, `TFT_TOUCH_INVERT_X/Y` and `TFT_TOUCH_RAW_*`. If red and blue are swapped, toggle `TFT_COLOR_ORDER_BGR`.
+
 ### Optional soil sensor wiring
 
 The soil-sensor implementation uses configurable GPIO assignments. In the documented N16R8 setup:
@@ -172,7 +201,7 @@ Replace `/dev/ttyUSB0` with your system's serial port. For the merged factory im
 
 ## Continuous integration and tests
 
-The GitHub Actions workflow runs on pushes and can also be started manually. It checks out the repository and submodules, runs the HomeKit, OLED-display, and soil-sensor host tests, builds the ESP32-S3 firmware with ESP-IDF 6.1, and uploads the factory image and build configuration artifacts.
+The GitHub Actions workflow runs on pushes and can also be started manually. It checks out the repository and submodules, runs the HomeKit, OLED-display, soil-sensor and TFT-renderer host tests, builds the ESP32-S3 firmware with ESP-IDF 6.1 (and a second time with the TFT disabled), and uploads the factory image and build configuration artifacts.
 
 ## Project layout
 

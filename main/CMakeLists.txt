@@ -94,6 +94,7 @@ set( DEPS
     dac
     dac_pcm51xx
     display
+    tft_display
     audio-resampler
     spiffs_storage
     homekit

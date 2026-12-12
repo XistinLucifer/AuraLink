@@ -25,6 +25,9 @@ jobs:
       - name: Run soil sensor host tests
         run: python3 tests/soil/run.py
 
+      - name: Run TFT renderer host tests
+        run: python3 tests/tft_display/run.py
+
       - name: Build firmware for ESP32-S3 N16R8
         uses: espressif/esp-idf-ci-action@v1
         with:
@@ -39,6 +42,18 @@ jobs:
             cd build
             esptool.py --chip esp32s3 merge_bin --format raw -o AuraLink-ESP32S3-N16R8-factory.bin $(cat flash_args)
             cp AuraLink-ESP32S3-N16R8-factory.bin ../AuraLink-ESP32S3-N16R8-factory.bin
+
+      - name: Build firmware with the TFT disabled
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.1
+          target: esp32s3
+          path: .
+          command: |
+            set -e
+            idf.py -B build-no-tft -DSDKCONFIG=sdkconfig.no-tft -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.esp32s3;config/sdkconfig.defaults.airplay-s3;config/sdkconfig.defaults.no-tft" build
+            grep -q "^# CONFIG_TFT_DISPLAY_ENABLED is not set" sdkconfig.no-tft
+            ! nm build-no-tft/esp-idf/tft_display/libtft_display.a 2>/dev/null | grep -q tft_panel_init
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
