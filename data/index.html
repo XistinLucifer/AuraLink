@@ -137,14 +137,17 @@
                 <div class="section-heading"><div><h2>Plant soil</h2><p class="hint">Snake plant moisture, read every 10 minutes</p></div><span class="playing-indicator" id="soil-badge">—</span></div>
                 <p id="soil-value" class="track-title">—</p>
                 <p id="soil-detail" class="hint" aria-live="polite"></p>
-                <div class="radio-station-actions">
+                <div class="radio-station-actions soil-actions">
                     <button type="button" class="btn" onclick="soilPost({action: 'read'})">Read now</button>
                     <button type="button" class="btn ghost" onclick="soilCalibrate('dry')">Set dry point</button>
                     <button type="button" class="btn ghost" onclick="soilCalibrate('wet')">Set wet point</button>
                 </div>
-                <div class="field">
-                    <label for="soil-alert">Water when moisture is at or below (%)</label>
-                    <input id="soil-alert" type="number" min="5" max="80" onchange="soilPost({alert_percent: Number(this.value)})">
+                <div class="soil-threshold">
+                    <div class="soil-threshold-copy">
+                        <label for="soil-alert">Water when moisture is at or below (%)</label>
+                        <p class="small">Set the moisture level that triggers the plant watering alert.</p>
+                    </div>
+                    <input id="soil-alert" type="number" min="5" max="80" aria-label="Water when moisture is at or below percent" onchange="soilPost({alert_percent: Number(this.value)})">
                 </div>
             </div>
 
