@@ -92,21 +92,28 @@ An additional 240×320 SPI TFT shows an AirPlay **Now Playing** screen (artwork,
 
 Build option: `CONFIG_TFT_DISPLAY_ENABLED` (on in the standard profile; set it to `n`, or add `config/sdkconfig.defaults.no-tft`, to build without any TFT code). All pins below are Kconfig options under *TFT Display*.
 
-| Module pin | ESP32-S3 GPIO | Notes |
-|---|---|---|
-| VCC | 3.3 V | |
-| GND | GND | |
-| SCK and T_CLK | GPIO 17 | Shared SPI clock |
-| SDI (MOSI) and T_DIN | GPIO 18 | Shared SPI data out |
-| T_DO (MISO) | GPIO 16 | Touch data; the display itself never reads |
-| CS | GPIO 10 | Display chip select |
-| DC | GPIO 9 | |
-| RESET | GPIO 15 | |
-| LED (backlight) | GPIO 6 | Driven high after the first frame |
-| T_CS | GPIO 21 | Touch chip select |
-| T_IRQ | GPIO 47 | Pen interrupt, low while touched |
+The table follows the physical order of the module's 14-pin header, first pin at the top when the header is on the left and the board is viewed from the back, so it can be used on a breadboard where the labels are hidden:
 
-The SD-card header pins on the module are not used. Touch is an XPT2046 (also compatible: ADS7843, TSC2046, HR2046), inferred from the module's pinout; if no controller answers, taps are ignored and the display still works. Every tap logs its raw coordinates on the serial console; if the button does not respond where it is drawn, adjust `TFT_TOUCH_SWAP_XY`, `TFT_TOUCH_INVERT_X/Y` and `TFT_TOUCH_RAW_*`. If red and blue are swapped, toggle `TFT_COLOR_ORDER_BGR`.
+| # | Module pin | ESP32-S3 GPIO | Notes |
+|---|---|---|---|
+| 1 | T_IRQ | GPIO 47 | Pen interrupt, low while touched |
+| 2 | T_DO | GPIO 16 | Touch data out (the only MISO line used) |
+| 3 | T_DIN | GPIO 18 | Same wire as SDI (MOSI) |
+| 4 | T_CS | GPIO 21 | Touch chip select |
+| 5 | T_CLK | GPIO 17 | Same wire as SCK |
+| 6 | SDO (MISO) | not connected | The display is write-only here |
+| 7 | LED (backlight) | GPIO 6 | Driven high after the first frame. If the screen stays black, wire LED to 3.3 V and set `TFT_BL_GPIO` to `-1` |
+| 8 | SCK | GPIO 17 | Same wire as T_CLK |
+| 9 | SDI (MOSI) | GPIO 18 | Same wire as T_DIN |
+| 10 | DC | GPIO 9 | |
+| 11 | RESET | GPIO 15 | |
+| 12 | CS | GPIO 10 | Display chip select |
+| 13 | GND | GND | |
+| 14 | VCC | 3.3 V | Not 5 V |
+
+Pins 5 and 8 share one wire (GPIO 17), as do pins 3 and 9 (GPIO 18): put each pair on one breadboard row and run a single jumper to the ESP32.
+
+The SD-card header pins on the module are not used. Touch is an XPT2046 (also compatible: ADS7843, TSC2046, HR2046), the chip marked on the module looks like an XPT2046 (check yours); if no controller answers, taps are ignored and the display still works. Every tap logs its raw coordinates on the serial console; if the button does not respond where it is drawn, adjust `TFT_TOUCH_SWAP_XY`, `TFT_TOUCH_INVERT_X/Y` and `TFT_TOUCH_RAW_*`. If red and blue are swapped, toggle `TFT_COLOR_ORDER_BGR`.
 
 ### Optional soil sensor wiring
 
