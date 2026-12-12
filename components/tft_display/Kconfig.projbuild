@@ -1,0 +1,113 @@
+menu "TFT Display (ILI9341 + XPT2046 touch)"
+
+    config TFT_DISPLAY_ENABLED
+        bool "Enable the 2.8-inch TFT Now Playing display"
+        default n
+        help
+            An additional 240x320 ILI9341 SPI display with an XPT2046
+            resistive touch panel. It shows the AirPlay Now Playing screen and
+            has one control, a local mute button. The SSD1306 OLED is
+            unaffected. Needs PSRAM. Disable to build without any TFT code.
+
+    if TFT_DISPLAY_ENABLED
+
+        choice TFT_SPI_HOST
+            prompt "SPI host"
+            default TFT_SPI_HOST_SPI2
+            config TFT_SPI_HOST_SPI2
+                bool "SPI2 (FSPI)"
+            config TFT_SPI_HOST_SPI3
+                bool "SPI3"
+        endchoice
+
+        config TFT_SPI_CLOCK_HZ
+            int "Display SPI clock (Hz)"
+            range 10000000 80000000
+            default 40000000
+            help
+                40 MHz is reliable on breadboard-length wiring. The panel is
+                write-only here, so GPIO-matrix routing does not limit it.
+
+        menu "TFT pins (module label in brackets)"
+            config TFT_SPI_SCLK_GPIO
+                int "SCLK [SCK and T_CLK]"
+                default 17
+            config TFT_SPI_MOSI_GPIO
+                int "MOSI [SDI and T_DIN]"
+                default 18
+            config TFT_SPI_MISO_GPIO
+                int "MISO [T_DO] (needed for touch; -1 for display only)"
+                default 16
+            config TFT_CS_GPIO
+                int "Display CS [CS]"
+                default 10
+            config TFT_DC_GPIO
+                int "Data/command [DC]"
+                default 9
+            config TFT_RST_GPIO
+                int "Reset [RESET] (-1 if tied to the ESP32 EN/3V3)"
+                default 15
+            config TFT_BL_GPIO
+                int "Backlight [LED] (-1 if tied to 3V3)"
+                default 6
+                help
+                    Driven high once the first frame is on screen. Drives the
+                    module's backlight transistor input; do not power the
+                    backlight directly from a GPIO on modules without one.
+        endmenu
+
+        config TFT_ROTATION_LANDSCAPE_INVERTED
+            bool "Rotate the screen 180 degrees"
+            default n
+
+        config TFT_COLOR_ORDER_BGR
+            bool "Panel uses BGR colour order (set if red and blue are swapped)"
+            default y
+
+        config TFT_INVERT_COLORS
+            bool "Invert colours (some IPS-glass modules need this)"
+            default n
+
+        config TFT_TOUCH_ENABLED
+            bool "Enable the XPT2046 touch panel (local mute button)"
+            default y
+
+        if TFT_TOUCH_ENABLED
+            config TFT_TOUCH_CS_GPIO
+                int "Touch CS [T_CS]"
+                default 21
+            config TFT_TOUCH_IRQ_GPIO
+                int "Touch pen interrupt [T_IRQ] (-1 to poll without it)"
+                default 47
+            config TFT_TOUCH_SPI_CLOCK_HZ
+                int "Touch SPI clock (Hz)"
+                range 100000 2500000
+                default 1000000
+            config TFT_TOUCH_PRESSURE_THRESHOLD
+                int "Minimum pressure reading counted as a touch"
+                range 50 3000
+                default 400
+            config TFT_TOUCH_SWAP_XY
+                bool "Swap touch X and Y (landscape)"
+                default y
+            config TFT_TOUCH_INVERT_X
+                bool "Invert touch X"
+                default n
+            config TFT_TOUCH_INVERT_Y
+                bool "Invert touch Y"
+                default n
+            config TFT_TOUCH_RAW_X_MIN
+                int "Raw reading at the left screen edge"
+                default 300
+            config TFT_TOUCH_RAW_X_MAX
+                int "Raw reading at the right screen edge"
+                default 3800
+            config TFT_TOUCH_RAW_Y_MIN
+                int "Raw reading at the top screen edge"
+                default 300
+            config TFT_TOUCH_RAW_Y_MAX
+                int "Raw reading at the bottom screen edge"
+                default 3800
+        endif
+    endif
+endmenu

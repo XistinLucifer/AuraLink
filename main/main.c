@@ -5,6 +5,7 @@
 #include "audio_receiver.h"
 #include "spiram_task.h"
 #include "display.h"
+#include "tft_display.h"
 #include "homekit_glue.h"
 #include "dns_server.h"
 #include "led.h"
@@ -508,6 +509,13 @@ void app_main(void) {
 #else
   display_init(iot_board_get_handle(BOARD_I2C_DISP_ID));
 #endif
+
+  // Optional 2.8" TFT beside the OLED. A failure leaves it off; it must not
+  // stop audio, AirPlay, HomeKit or the OLED.
+  esp_err_t tft_err = tft_display_init();
+  if (tft_err != ESP_OK) {
+    ESP_LOGE(TAG, "TFT display init failed: %s", esp_err_to_name(tft_err));
+  }
 
   // Initialize LVGL-dependent board resources (e.g., touch input) after
   // display/LVGL port is ready.
