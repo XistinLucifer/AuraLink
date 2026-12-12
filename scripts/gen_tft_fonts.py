@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 AuraLink contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate the TFT fonts (tft_fonts.c) and icons (tft_icons.c).
+"""Generate the TFT fonts (tft_fonts.c), icons and plant art (tft_icons.c).
 
 The glyphs are rasterised from the Inter typeface (SIL Open Font License 1.1,
 see components/tft_display/fonts/OFL.txt) into 4-bit alpha bitmaps. Only
 Basic Latin, Latin-1 and a handful of typographic punctuation marks used by
 music metadata are kept, which is enough for the Now Playing screen and keeps
-the three fonts at a few tens of kilobytes of flash.
+the fonts at a few tens of kilobytes of flash. The large font, used for the
+soil moisture reading, holds only digits, "%" and "-".
 
 Usage (needs Pillow and the Inter OTF files, e.g. Debian's fonts-inter):
 
@@ -29,6 +30,7 @@ FONTS = [
     ("tft_font_title", "Inter-SemiBold.otf", 18),
     ("tft_font_body", "Inter-Regular.otf", 15),
     ("tft_font_small", "Inter-Medium.otf", 12),
+    ("tft_font_large", "Inter-SemiBold.otf", 28),
 ]
 
 CODEPOINTS = (
@@ -37,13 +39,16 @@ CODEPOINTS = (
     + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026]
 )
 
+# Fonts that need only a few characters (sorted, as the lookup expects).
+SUBSETS = {"tft_font_large": sorted(ord(c) for c in "%-0123456789")}
 
-def render_font(path, size):
+
+def render_font(path, size, codepoints):
     font = ImageFont.truetype(str(path), size)
     ascent, descent = font.getmetrics()
     glyphs = []
     bitmap = bytearray()
-    for cp in CODEPOINTS:
+    for cp in codepoints:
         ch = chr(cp)
         advance = int(round(font.getlength(ch)))
         box = font.getbbox(ch, anchor="ls")  # relative to the baseline origin
@@ -79,7 +84,8 @@ def emit(out):
         "",
     ]
     for sym, otf, size in FONTS:
-        ascent, descent, glyphs, bitmap = render_font(args.font_dir / otf, size)
+        ascent, descent, glyphs, bitmap = render_font(
+            args.font_dir / otf, size, SUBSETS.get(sym, CODEPOINTS))
         lines.append(f"// {otf} @ {size}px: {len(glyphs)} glyphs, "
                      f"{len(bitmap)} bitmap bytes")
         lines.append(f"static const uint8_t {sym}_bitmap[] = {{")
@@ -182,6 +188,105 @@ def emit_icons(out):
     out.write_text("\n".join(lines))
 
 
+# ---------------------------------------------------------------------------
+# Snake plant: an original illustration, stored as RGB565 plus 4-bit alpha.
+# ---------------------------------------------------------------------------
+
+PLANT_W, PLANT_H = 52, 60
+
+
+def _bezier(p0, p1, p2, n=24):
+    return [tuple((1 - t) ** 2 * p0[i] + 2 * (1 - t) * t * p1[i] + t * t * p2[i]
+                  for i in range(2)) for t in (k / n for k in range(n + 1))]
+
+
+def _leaf(img, base, mid, tip, width):
+    """A sword leaf along a curve: lime margin, green blade, dark bands."""
+    spine = _bezier(base, mid, tip)
+    n = len(spine) - 1
+
+    def outline(scale, tip_cut):
+        left, right = [], []
+        for k in range(n + 1 - tip_cut):
+            t = k / n
+            x, y = spine[k]
+            ax, ay = spine[max(k - 1, 0)]
+            bx, by = spine[min(k + 1, n)]
+            length = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
+            nx, ny = -(by - ay) / length, (bx - ax) / length
+            half = width * scale * (0.62 + 1.5 * t - 2.1 * t * t)
+            half = max(half, 0.0) / 2
+            left.append(((x + nx * half) * SS, (y + ny * half) * SS))
+            right.append(((x - nx * half) * SS, (y - ny * half) * SS))
+        return left + right[::-1]
+
+    d = ImageDraw.Draw(img)
+    d.polygon(outline(1.0, 0), fill=(176, 196, 56, 255))
+    blade = Image.new("L", img.size, 0)
+    ImageDraw.Draw(blade).polygon(outline(0.62, 2), fill=255)
+    fill = Image.new("RGBA", img.size, (56, 112, 44, 255))
+    fd = ImageDraw.Draw(fill)
+    top, bottom = min(p[1] for p in spine), max(p[1] for p in spine)
+    y = top + 5
+    while y < bottom:
+        fd.line([(0, (y + 1.5) * SS), (img.width, (y - 1.5) * SS)],
+                fill=(30, 76, 36, 255), width=int(2.2 * SS))
+        y += 6.5
+    img.paste(fill, (0, 0), blade)
+
+
+def render_plant():
+    img = Image.new("RGBA", (PLANT_W * SS, PLANT_H * SS), (0, 0, 0, 0))
+    # Leaves, back to front: (base, control, tip, width)
+    for leaf in [((22, 45), (13, 30), (8, 14), 9.0),
+                 ((31, 45), (39, 30), (45, 15), 9.0),
+                 ((25, 45), (20, 24), (19, 2), 10.5),
+                 ((29, 45), (33, 26), (34, 7), 10.0),
+                 ((23, 46), (18, 36), (13, 28), 8.0),
+                 ((29, 46), (31, 34), (27, 17), 10.0)]:
+        _leaf(img, *leaf)
+    d = ImageDraw.Draw(img)
+    s = lambda pts: [(x * SS, y * SS) for x, y in pts]  # noqa: E731
+    # Pot: warm grey edge around an off-white body so it reads on ivory.
+    body = [(11, 43), (41, 43), (39, 54), (35, 59), (17, 59), (13, 54)]
+    d.polygon(s(body), fill=(168, 156, 136, 255))
+    d.polygon(s([(12.2, 44), (39.8, 44), (38, 53.4), (34.5, 57.8),
+                 (17.5, 57.8), (14, 53.4)]), fill=(236, 228, 212, 255))
+    d.polygon(s([(14, 45), (22, 45), (22, 57), (18, 57), (15, 53)]),
+              fill=(252, 248, 236, 255))
+    d.ellipse([11 * SS, 40.5 * SS, 41 * SS, 46 * SS], fill=(168, 156, 136, 255))
+    d.ellipse([12.5 * SS, 41.5 * SS, 39.5 * SS, 45 * SS], fill=(88, 60, 40, 255))
+    # Leaf bases come out of the soil, in front of the back rim.
+    for leaf in [((23, 44), (20, 38), (17, 33), 5.0),
+                 ((28, 44), (30, 36), (29, 29), 7.0)]:
+        _leaf(img, *leaf)
+    return img.resize((PLANT_W, PLANT_H), Image.LANCZOS)
+
+
+def emit_plant(out):
+    img = render_plant()
+    raw = img.tobytes()
+    colors, alpha = [], []
+    for i in range(0, len(raw), 4):
+        r, g, b, a = raw[i:i + 4]
+        colors.append(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3))
+        alpha.append((a + 8) // 17)
+    if len(alpha) % 2:
+        alpha.append(0)
+    packed = [(alpha[i] << 4) | alpha[i + 1] for i in range(0, len(alpha), 2)]
+    lines = ["static const uint16_t tft_image_plant_rgb[] = {"]
+    for i in range(0, len(colors), 12):
+        lines.append("    " + ", ".join(f"0x{v:04x}" for v in colors[i:i + 12]) + ",")
+    lines += ["};", "static const uint8_t tft_image_plant_alpha[] = {"]
+    for i in range(0, len(packed), 20):
+        lines.append("    " + ", ".join(f"0x{b:02x}" for b in packed[i:i + 20]) + ",")
+    lines += ["};",
+              f"const tft_image_t tft_image_plant = {{{PLANT_W}, {PLANT_H}, "
+              "tft_image_plant_rgb,",
+              "                                    tft_image_plant_alpha};", ""]
+    out.write_text(out.read_text() + "\n".join(lines))
+
+
 parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 parser.add_argument("--font-dir", type=Path,
                     default=Path("/usr/share/fonts/opentype/inter"))
@@ -190,4 +295,5 @@ emit(OUT)
 print(f"wrote {OUT.relative_to(ROOT)}")
 ICONS_OUT = OUT.with_name("tft_icons.c")
 emit_icons(ICONS_OUT)
+emit_plant(ICONS_OUT)
 print(f"wrote {ICONS_OUT.relative_to(ROOT)}")

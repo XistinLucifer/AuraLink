@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix="tft-tests-") as temporary:
     command = shlex.split(os.environ.get("CC", "cc")) + [
         "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
         "-fsanitize=address,undefined",
-        "-I", str(COMPONENT),
+        "-I", str(COMPONENT), "-I", str(ROOT / "main"),
         str(HERE / "test.c"),
         str(COMPONENT / "tft_gfx.c"), str(COMPONENT / "tft_ui.c"),
         str(COMPONENT / "tft_fonts.c"), str(COMPONENT / "tft_icons.c"),

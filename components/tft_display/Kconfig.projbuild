@@ -5,8 +5,8 @@ menu "TFT Display (ILI9341 + XPT2046 touch)"
         default n
         help
             An additional 240x320 ILI9341 SPI display with an XPT2046
-            resistive touch panel. It shows the AirPlay Now Playing screen and
-            has one control, a local mute button. The SSD1306 OLED is
+            resistive touch panel. It shows the Now Playing screen and the
+            plant's soil moisture, and has one control, a local mute button. The SSD1306 OLED is
             unaffected. Needs PSRAM. Disable to build without any TFT code.
 
     if TFT_DISPLAY_ENABLED

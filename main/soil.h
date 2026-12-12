@@ -25,7 +25,10 @@ typedef enum {
 /** Start periodic readings of the soil moisture probe. */
 esp_err_t soil_init(void);
 
-/** The latest reading. Never touches the hardware. */
+/**
+ * The latest reading, from a cached copy. Never touches the hardware and never
+ * waits for a reading in progress.
+ */
 void soil_get_status(soil_status_t *status);
 
 /** Read the probe now. Blocks for about half a second. */

@@ -14,7 +14,7 @@ AuraLink is firmware for one hardware target: **ESP32-S3 N16R8** (16 MB flash, 8
 - HTTPS MP3 internet radio
 - Native Apple HomeKit controls for radio playback/station selection and LED power/brightness
 - Soil moisture sensor for a plant, shown in HomeKit and the web UI
-- Optional 2.8-inch ILI9341 TFT with XPT2046 touch (`components/tft_display/`): AirPlay Now Playing screen and one local-mute button, no LVGL
+- Optional 2.8-inch ILI9341 TFT with XPT2046 touch (`components/tft_display/`): Now Playing and soil moisture screen with one local-mute button, no LVGL
 
 This is not a general multi-board firmware. Do not reintroduce support for removed boards, DACs, displays, transports, or optional audio backends without an explicit project requirement.
 

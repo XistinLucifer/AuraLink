@@ -34,6 +34,22 @@ static soil_status_t s_status = {
     .wet_raw = -1,
 };
 
+// Copy of s_status for readers. s_lock is held for the half second a reading
+// takes, so soil_get_status() must not wait on it.
+static portMUX_TYPE s_snapshot_mux = portMUX_INITIALIZER_UNLOCKED;
+static soil_status_t s_snapshot = {
+    .raw = -1,
+    .alert_percent = CONFIG_SOIL_ALERT_PERCENT,
+    .dry_raw = -1,
+    .wet_raw = -1,
+};
+
+static void publish(void) {
+  taskENTER_CRITICAL(&s_snapshot_mux);
+  s_snapshot = s_status;
+  taskEXIT_CRITICAL(&s_snapshot_mux);
+}
+
 // Recompute everything derived from the reading and the calibration.
 static void evaluate(void) {
   const bool was_needed = s_status.needs_water;
@@ -45,12 +61,14 @@ static void evaluate(void) {
   if (!s_status.valid) {
     s_status.percent = 0;
     s_status.needs_water = false;
+    publish();
     return;
   }
   s_status.percent =
       soil_percent(s_status.raw, s_status.dry_raw, s_status.wet_raw);
   s_status.needs_water = soil_needs_water(was_needed, s_status.percent,
                                           s_status.alert_percent);
+  publish();
 }
 
 static esp_err_t measure_locked(void) {
@@ -157,13 +175,9 @@ esp_err_t soil_set_alert_percent(int percent) {
 }
 
 void soil_get_status(soil_status_t *status) {
-  if (!s_lock) {
-    *status = s_status;
-    return;
-  }
-  xSemaphoreTake(s_lock, portMAX_DELAY);
-  *status = s_status;
-  xSemaphoreGive(s_lock);
+  taskENTER_CRITICAL(&s_snapshot_mux);
+  *status = s_snapshot;
+  taskEXIT_CRITICAL(&s_snapshot_mux);
 }
 
 static void soil_task(void *arg) {
@@ -206,6 +220,7 @@ esp_err_t soil_init(void) {
     return err;
   }
   load();
+  evaluate(); // publish the stored calibration before the first reading
   s_lock = xSemaphoreCreateMutex();
   if (!s_lock) {
     return ESP_ERR_NO_MEM;
