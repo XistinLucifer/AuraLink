@@ -1,23 +1,26 @@
 # Optional 2.8" ILI9341 + XPT2046 touch TFT (Now Playing screen, local mute).
-# With CONFIG_TFT_DISPLAY_ENABLED off the component is header-only: the inline
-# no-op in tft_display.h is all the firmware sees and nothing is compiled.
+#
+# The registration (and its requirements) must not depend on CONFIG_* values:
+# ESP-IDF scans component requirements before sdkconfig is loaded. Only the
+# sources are conditional, so with CONFIG_TFT_DISPLAY_ENABLED off nothing is
+# compiled and the inline no-op in tft_display.h is all the firmware sees.
+idf_component_register(
+    INCLUDE_DIRS "include"
+    REQUIRES esp_lcd esp_driver_spi
+    PRIV_REQUIRES esp_driver_gpio esp_timer esp_rom esp_hw_support heap
+)
+
 if(CONFIG_TFT_DISPLAY_ENABLED)
-    set(srcs
-        "tft_display.c"
-        "tft_panel.c"
-        "tft_touch.c"
-        "tft_art.c"
-        "tft_ui.c"
-        "tft_gfx.c"
-        "tft_fonts.c"
-        "tft_icons.c")
-    idf_component_register(
-        SRCS ${srcs}
-        INCLUDE_DIRS "include"
-        PRIV_INCLUDE_DIRS "." "${PROJECT_DIR}/main"
-        REQUIRES esp_lcd
-        PRIV_REQUIRES esp_driver_spi esp_driver_gpio esp_timer esp_rom
-                      esp_hw_support heap)
-else()
-    idf_component_register(INCLUDE_DIRS "include")
+    target_sources(${COMPONENT_LIB} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_display.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_panel.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_touch.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_art.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_ui.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_gfx.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_fonts.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_icons.c")
+    target_include_directories(${COMPONENT_LIB} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${PROJECT_DIR}/main")
 endif()
