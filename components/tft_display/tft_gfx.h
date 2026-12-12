@@ -50,12 +50,15 @@ void tft_gfx_fill_rect(tft_canvas_t *c, int x, int y, int w, int h,
 void tft_gfx_fill_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
                         uint32_t color, uint8_t alpha_top,
                         uint8_t alpha_bottom);
+/** Anti-aliased disc with a sub-pixel centre and radius. */
+void tft_gfx_disc(tft_canvas_t *c, float cx, float cy, float r, uint32_t color);
 /**
- * Anti-aliased ring segment with round ends, centred on (cx, cy) with mid-line
- * radius r. Angles are in degrees, clockwise from 3 o'clock.
+ * Anti-aliased closed outline around (cx, cy) whose radius varies with angle:
+ * radius[i] and color[i] apply at i * 360 / n degrees, clockwise from 3
+ * o'clock, and are interpolated in between.
  */
-void tft_gfx_arc(tft_canvas_t *c, int cx, int cy, float r, float thickness,
-                 float start_deg, float sweep_deg, uint32_t color);
+void tft_gfx_ring(tft_canvas_t *c, int cx, int cy, const float *radius,
+                  const uint32_t *color, int n, float thickness);
 /** Draw a colour image through its own alpha channel. */
 void tft_gfx_image(tft_canvas_t *c, int x, int y, const tft_image_t *img);
 /** Blit an RGB565 image with anti-aliased rounded corners. */
@@ -82,3 +85,7 @@ int tft_gfx_text(tft_canvas_t *c, const tft_font_t *f, int x, int y,
  */
 bool tft_gfx_to_rgb565(const tft_canvas_t *c, uint16_t *dst, int y0, int y1,
                        int *x0, int *x1);
+
+/** The same, looking only at columns [xa, xb). */
+bool tft_gfx_to_rgb565_area(const tft_canvas_t *c, uint16_t *dst, int xa,
+                            int xb, int y0, int y1, int *x0, int *x1);

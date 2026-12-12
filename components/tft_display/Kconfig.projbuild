@@ -1,13 +1,13 @@
 menu "TFT Display (ILI9341 + XPT2046 touch)"
 
     config TFT_DISPLAY_ENABLED
-        bool "Enable the 2.8-inch TFT Now Playing display"
+        bool "Enable the 2.8-inch TFT display"
         default n
         help
             An additional 240x320 ILI9341 SPI display with an XPT2046
-            resistive touch panel. It shows the Now Playing screen and the
-            plant's soil moisture, and has one control, a local mute button. The SSD1306 OLED is
-            unaffected. Needs PSRAM. Disable to build without any TFT code.
+            resistive touch panel. It shows the album cover, a music visualizer
+            and the plant's soil moisture, and has one control, a local mute
+            button. The SSD1306 OLED is unaffected. Needs PSRAM. Disable to build without any TFT code.
 
     if TFT_DISPLAY_ENABLED
 

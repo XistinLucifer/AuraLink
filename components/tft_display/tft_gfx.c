@@ -132,37 +132,71 @@ void tft_gfx_blit565_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
   }
 }
 
-void tft_gfx_arc(tft_canvas_t *c, int cx, int cy, float r, float thickness,
-                 float start_deg, float sweep_deg, uint32_t color) {
-  if (sweep_deg <= 0.0f) {
-    return;
+static void cover(tft_canvas_t *c, int x, int y, uint32_t color, float cov) {
+  if (cov > 0.0f) {
+    uint32_t *p = c->px + (size_t)y * c->w + x;
+    *p = blend(*p, color, (unsigned)(fminf(cov, 1.0f) * 255.0f + 0.5f));
   }
-  const float rad = 3.14159265f / 180.0f;
+}
+
+void tft_gfx_disc(tft_canvas_t *c, float cx, float cy, float r,
+                  uint32_t color) {
+  const int x0 = clampi((int)(cx - r) - 1, 0, c->w);
+  const int x1 = clampi((int)(cx + r) + 2, 0, c->w);
+  const int y0 = clampi((int)(cy - r) - 1, 0, c->h);
+  const int y1 = clampi((int)(cy + r) + 2, 0, c->h);
+  for (int y = y0; y < y1; y++) {
+    for (int x = x0; x < x1; x++) {
+      const float dx = x - cx, dy = y - cy;
+      cover(c, x, y, color, r + 0.5f - sqrtf(dx * dx + dy * dy));
+    }
+  }
+}
+
+// atan2 as a fraction of a turn in [0, 1), within 0.1 degrees.
+static float turn_of(float y, float x) {
+  const float ax = fabsf(x), ay = fabsf(y);
+  const float lo = ax < ay ? ax : ay, hi = ax < ay ? ay : ax;
+  if (hi == 0.0f) {
+    return 0.0f;
+  }
+  const float z = lo / hi;
+  float t = z * (0.125f + (1.0f - z) * (0.0389f + 0.0106f * z));
+  if (ay > ax) {
+    t = 0.25f - t;
+  }
+  if (x < 0.0f) {
+    t = 0.5f - t;
+  }
+  return y < 0.0f && t > 0.0f ? 1.0f - t : t;
+}
+
+void tft_gfx_ring(tft_canvas_t *c, int cx, int cy, const float *radius,
+                  const uint32_t *color, int n, float thickness) {
+  float lo = radius[0], hi = radius[0];
+  for (int i = 1; i < n; i++) {
+    lo = fminf(lo, radius[i]);
+    hi = fmaxf(hi, radius[i]);
+  }
   const float half = thickness / 2.0f;
-  const float ax = r * cosf(start_deg * rad), ay = r * sinf(start_deg * rad);
-  const float bx = r * cosf((start_deg + sweep_deg) * rad);
-  const float by = r * sinf((start_deg + sweep_deg) * rad);
-  const int reach = (int)(r + half) + 2;
-  for (int y = clampi(cy - reach, 0, c->h); y < clampi(cy + reach, 0, c->h);
+  // Only pixels in the annulus the outline can touch are worth an angle.
+  const float near = fmaxf(lo - half - 1.0f, 0.0f), far = hi + half + 1.0f;
+  const int reach = (int)far + 1;
+  for (int y = clampi(cy - reach, 0, c->h); y < clampi(cy + reach + 1, 0, c->h);
        y++) {
-    uint32_t *row = c->px + (size_t)y * c->w;
-    for (int x = clampi(cx - reach, 0, c->w); x < clampi(cx + reach, 0, c->w);
-         x++) {
+    for (int x = clampi(cx - reach, 0, c->w);
+         x < clampi(cx + reach + 1, 0, c->w); x++) {
       const float dx = (float)(x - cx), dy = (float)(y - cy);
-      float rel = fmodf(atan2f(dy, dx) / rad - start_deg, 360.0f);
-      if (rel < 0.0f) {
-        rel += 360.0f;
+      const float d2 = dx * dx + dy * dy;
+      if (d2 < near * near || d2 > far * far) {
+        continue;
       }
-      // Distance to the arc's mid-line, or to the nearer end past it.
-      const float d =
-          rel <= sweep_deg
-              ? fabsf(sqrtf(dx * dx + dy * dy) - r)
-              : sqrtf(fminf((dx - ax) * (dx - ax) + (dy - ay) * (dy - ay),
-                            (dx - bx) * (dx - bx) + (dy - by) * (dy - by)));
-      const float cov = fminf(half + 0.5f - d, 1.0f);
-      if (cov > 0.0f) {
-        row[x] = blend(row[x], color, (unsigned)(cov * 255.0f + 0.5f));
-      }
+      const float at = turn_of(dy, dx) * n;
+      int i = (int)at;
+      const float f = at - i;
+      i %= n;
+      const float r = radius[i] + (radius[(i + 1) % n] - radius[i]) * f;
+      cover(c, x, y, color[i], half + 0.5f - fabsf(sqrtf(d2) - r));
     }
   }
 }
@@ -337,11 +371,16 @@ static const uint8_t k_bayer4[4][4] = {
 
 bool tft_gfx_to_rgb565(const tft_canvas_t *c, uint16_t *dst, int y0, int y1,
                        int *x0, int *x1) {
+  return tft_gfx_to_rgb565_area(c, dst, 0, c->w, y0, y1, x0, x1);
+}
+
+bool tft_gfx_to_rgb565_area(const tft_canvas_t *c, uint16_t *dst, int xa,
+                            int xb, int y0, int y1, int *x0, int *x1) {
   int lo = c->w, hi = -1;
   for (int y = y0; y < y1; y++) {
     const uint32_t *src = c->px + (size_t)y * c->w;
     uint16_t *out = dst + (size_t)y * c->w;
-    for (int x = 0; x < c->w; x++) {
+    for (int x = xa; x < xb; x++) {
       const unsigned t = k_bayer4[y & 3][x & 3];
       const uint32_t p = src[x];
       unsigned r = ((p >> 16) & 0xff) + (t >> 1); // 0..7 for 5-bit

@@ -19,9 +19,11 @@ if(CONFIG_TFT_DISPLAY_ENABLED)
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_art.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_ui.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_gfx.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_spectrum.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_fonts.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_icons.c")
     target_include_directories(${COMPONENT_LIB} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${PROJECT_DIR}/main")
+        "${PROJECT_DIR}/main"
+        "${PROJECT_DIR}/main/audio")
 endif()

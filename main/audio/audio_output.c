@@ -6,6 +6,7 @@
 
 #include "audio_delay.h"
 #include "audio_resample.h"
+#include "audio_tap.h"
 #include "dac.h"
 #include "led.h"
 #include "settings.h"
@@ -459,6 +460,7 @@ static void playback_task(void *arg) {
                                               MAX_RESAMPLE_FRAMES);
         play_buf = resample_buf;
       }
+      audio_tap_feed(play_buf, play_samples); // before volume and mute
       const void *words =
           process_pcm(play_buf, play_samples,
                       audio_output_get_source_volume_q15(), &out);

@@ -49,7 +49,7 @@ Open the device's IP address in a browser to manage and monitor AuraLink:
 ### Displays and status lighting
 
 - 128×64 SSD1306 OLED status display on the standard N16R8 profile, driven by device state: a boot animation, a first-time Wi-Fi setup screen, a no-Wi-Fi screen, the HomeKit setup code while a controller is pairing, a "connected" animation, an AirPlay volume overlay, a radio connecting animation, playback screens with track details and progress, and a standby/idle logo that powers the panel down after a while.
-- Optional 2.8-inch **touchscreen TFT** with a Now Playing screen (artwork, track text, progress), the plant's soil moisture and a single local **mute** button. It is independent of the OLED. See [Optional TFT display](#optional-tft-display-28-inch-ili9341-touch).
+- Optional 2.8-inch **touchscreen TFT** showing the album cover, a music visualizer, the plant's soil moisture and a single local **mute** button. It is independent of the OLED. See [Optional TFT display](#optional-tft-display-28-inch-ili9341-touch).
 - RGB status LED with brightness control and playback/status indication.
 
 ### Optional plant-soil monitoring
@@ -89,7 +89,13 @@ The OLED's default I²C address is `0x3C`. **The PCM5102A module's SCK / MCLK pa
 
 ### Optional TFT display (2.8-inch ILI9341, touch)
 
-An additional 240×320 SPI TFT shows a landscape retro hi-fi dashboard drawn across the whole panel on a warm ivory background: album artwork, title, artist, album, progress and duration, with a snake plant and soil moisture gauge on the right. It sits beside the OLED, which is unchanged. The plant monitor shows the calibrated percentage with **Good**, **Low** (within 10 points above the watering level) or **Needs Water**; **Sensor Offline** if a calibrated probe gives no plausible reading, and **Not Available** until it is calibrated (see [Plant soil moisture](#plant-soil-moisture)). It stays on screen when nothing is playing and refreshes at the sensor's reading interval (10 minutes by default). The touchscreen has exactly one control, a **local mute** button under the progress bar. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers show a placeholder.
+An additional 240×320 SPI TFT sits beside the OLED, which is unchanged and still shows the track text and times. In landscape, on a light ivory background:
+
+- **NOW PLAYING** and the album cover on the left.
+- A circular **visualizer** on the right. The outer ring and centre dot follow a frequency analysis of the audio actually being played (AirPlay or radio), and a dot travels round the inner ring with the AirPlay track's progress. It keeps moving while muted, because the music is still streaming.
+- Under a divider, the **snake plant**: its status (**Good**, **Low** within 10 points above the watering level, or **Needs Water**), the calibrated soil moisture percentage and a bar. It shows **Sensor Offline** if a calibrated probe gives no plausible reading and **Not Available** until it is calibrated (see [Plant soil moisture](#plant-soil-moisture)). The reading refreshes at the sensor's interval (10 minutes by default).
+
+The touchscreen has exactly one control, a **local mute** button above the visualizer. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers, and internet radio, show a placeholder.
 
 Build option: `CONFIG_TFT_DISPLAY_ENABLED` (on in the standard profile; set it to `n`, or add `config/sdkconfig.defaults.no-tft`, to build without any TFT code). All pins below are Kconfig options under *TFT Display*.
 
