@@ -2,7 +2,7 @@
 
 **AuraLink turns an ESP32-S3 into a compact network audio receiver, bringing AirPlay, internet radio, and Apple Home control to a DIY speaker.**
 
-Built for the **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM), AuraLink combines wireless audio playback, a browser-based control panel, an OLED status display, and native HomeKit accessories in one self-hosted firmware project.
+Built for the **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM), AuraLink combines wireless audio playback, a browser-based control panel, an OLED status display, an optional touchscreen Now Playing display, plant-soil monitoring, and native HomeKit accessories in one self-hosted firmware project.
 
 ## Features
 
@@ -10,9 +10,9 @@ Built for the **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM), AuraLink combines wi
 
 - **AirPlay 2 receiver** for iPhone, iPad, and Mac, with AAC and ALAC audio paths.
 - Encrypted session handling, network discovery, and PTP-based audio timing.
-- Optional **classic AirPlay 1 / RAOP mode** for compatible senders. This is a selectable protocol mode, not a simultaneous second receiver.
+- Optional **classic AirPlay 1 / RAOP mode** for compatible senders. This is a stored setting that takes effect after a restart, not a simultaneous second receiver.
 - Track title, artist, album, playback state, and progress metadata.
-- Album artwork reception for the standard N16R8 profile, displayed in the web interface when the sender provides a supported image.
+- Album artwork reception for the standard N16R8 profile, displayed in the web interface (and on the optional TFT) when the sender provides a supported image.
 
 ### Internet radio
 
@@ -41,21 +41,22 @@ Open the device's IP address in a browser to manage and monitor AuraLink:
 - Configure Wi-Fi and the device name.
 - Manage internet-radio stations and playback.
 - View now-playing information, playback status, and album artwork.
+- Check the plant-soil reading, trigger a reading, and calibrate the dry and wet points and the low-moisture alert level.
 - Adjust LED brightness and available device settings.
-- Follow live device logs and network information.
+- See device overview, live heap statistics, and live console logs.
 - Restart the device.
 
-### OLED and status lighting
+### Displays and status lighting
 
-- 128×64 SSD1306 OLED status display on the standard N16R8 profile.
-- Playback details, track progress, radio information, Wi-Fi state, and HomeKit pairing feedback.
+- 128×64 SSD1306 OLED status display on the standard N16R8 profile, driven by device state: a boot animation, a first-time Wi-Fi setup screen, a no-Wi-Fi screen, the HomeKit setup code while a controller is pairing, a "connected" animation, an AirPlay volume overlay, a radio connecting animation, playback screens with track details and progress, and a standby/idle logo that powers the panel down after a while.
+- Optional 2.8-inch **touchscreen TFT** with an AirPlay Now Playing screen (artwork, track text, progress) and a single local **mute** button. It is independent of the OLED. See [Optional TFT display](#optional-tft-display-28-inch-ili9341-touch).
 - RGB status LED with brightness control and playback/status indication.
 
 ### Optional plant-soil monitoring
 
-The firmware includes an optional soil-moisture sensor feature for supported builds. After calibrating dry and wet readings, AuraLink can report moisture percentage and a configurable low-moisture alert. When enabled, readings can also be exposed to Apple Home as a Humidity Sensor and an Occupancy Sensor indicating that the plant needs water.
+The firmware includes a soil-moisture sensor feature for a houseplant. After calibrating dry and wet readings in the web interface, AuraLink reports moisture percentage and a configurable low-moisture alert, and exposes them to Apple Home as a **Humidity Sensor** ("Soil Moisture") and an **Occupancy Sensor** ("Plant Needs Water") that triggers when the plant needs water.
 
-This feature is **not enabled in the standard N16R8 build by default** and requires a compatible sensor connected to the configured ADC/power GPIOs.
+The feature is **enabled in the standard N16R8 build** (`CONFIG_SOIL_SENSOR`, on by default) and expects a sensor on the configured ADC and power GPIOs (see the wiring below). Without a sensor connected the rest of the firmware is unaffected; set `CONFIG_SOIL_SENSOR=n` to build without it.
 
 ## Hardware
 
@@ -113,7 +114,7 @@ The table follows the physical order of the module's 14-pin header, first pin at
 
 Pins 5 and 8 share one wire (GPIO 17), as do pins 3 and 9 (GPIO 18): put each pair on one breadboard row and run a single jumper to the ESP32.
 
-The SD-card header pins on the module are not used. Touch is an XPT2046 (also compatible: ADS7843, TSC2046, HR2046), the chip marked on the module looks like an XPT2046 (check yours); if no controller answers, taps are ignored and the display still works. Every tap logs its raw coordinates on the serial console; if the button does not respond where it is drawn, adjust `TFT_TOUCH_SWAP_XY`, `TFT_TOUCH_INVERT_X/Y` and `TFT_TOUCH_RAW_*`. If red and blue are swapped, toggle `TFT_COLOR_ORDER_BGR`.
+The module's SD-card slot is not used. The touch controller is an XPT2046 (ADS7843, TSC2046 and HR2046 use the same commands); check the chip marking on yours. If no controller answers, taps are ignored and the display still works. Every tap logs its raw coordinates on the serial console; if the button does not respond where it is drawn, adjust `TFT_TOUCH_SWAP_XY`, `TFT_TOUCH_INVERT_X/Y` and `TFT_TOUCH_RAW_*`. If red and blue are swapped, toggle `TFT_COLOR_ORDER_BGR`.
 
 ### Optional soil sensor wiring
 
@@ -214,22 +215,27 @@ AuraLink/
 │   ├── network/        # Wi-Fi, mDNS, PTP, NTP, DNS and web server
 │   ├── rtsp/           # AirPlay RTSP server and session handling
 │   ├── radio.c         # Internet-radio station and stream handling
-│   ├── soil.c          # Optional soil-moisture monitoring
+│   ├── soil.c          # Soil-moisture monitoring
 │   ├── led.c           # Status LED control
 │   └── main.c          # Startup and audio-source coordination
-├── components/         # Board support, DAC, display and shared components
+├── components/
+│   ├── boards/         # ESP32-S3 board profile and partition table
+│   ├── dac_pcm51xx/    # PCM5102A-compatible DAC driver
+│   ├── display/        # SSD1306 OLED screens and renderer
+│   └── tft_display/    # Optional ILI9341 + XPT2046 touch TFT
 ├── config/             # ESP-IDF defaults and N16R8 product profile
-├── data/           # Web control-panel assets
-├── docs/               # Hardware, setup, feature and architecture guides
+├── data/               # Web control-panel assets
+├── scripts/            # Build helpers (SPIFFS image, TFT font generator)
 ├── tests/              # Host-side component tests
-└── .github/workflows/  # CI firmware build
+├── third_party/        # Pinned esp-homekit-sdk submodule
+└── .github/workflows/  # CI host tests and firmware builds
 ```
 
 ## Audio behaviour and limitations
 
 - AirPlay and internet radio share the same I²S audio output. They are not mixed together.
 - AirPlay takes priority and stops active radio playback.
-- AirPlay volume follows the active sender's volume setting.
+- AirPlay volume follows the active sender's volume setting. The TFT's mute button silences AuraLink's own output only; it never changes the sender's volume or pauses the sender.
 - Internet radio uses a fixed 0 dB output level.
 - The standard firmware target is ESP32-S3 N16R8 with PCM5102A, SSD1306 OLED, Wi-Fi, AirPlay, internet radio, and native HomeKit. Other board families and optional platform components in the wider source tree are not part of this standard build.
 
