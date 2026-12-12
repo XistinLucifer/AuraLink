@@ -82,26 +82,29 @@ int main(int argc, char **argv) {
   make_art(art);
 
   tft_ui_state_t s = {0};
-  strcpy(s.device_name, "AuraLink");
+  s.soil = TFT_UI_SOIL_GOOD;
+  s.soil_percent = 42;
   render(&s, &base, &frame, out);
   write_ppm(dir, "idle", out);
 
   memset(&s, 0, sizeof(s));
   s.source = TFT_UI_SOURCE_AIRPLAY;
   s.play = TFT_UI_PLAYING;
-  strcpy(s.title, "Lofi Beats - Chill Mix");
-  strcpy(s.artist, "Lofi Girl");
-  strcpy(s.album, "Study Session, Vol. 3");
+  strcpy(s.title, "Midnight");
+  strcpy(s.artist, "Artist Name");
+  strcpy(s.album, "Album Name");
   s.art = art;
-  s.accent = tft_gfx_accent(art, TFT_UI_ART_SIZE * TFT_UI_ART_SIZE);
-  s.position_secs = 83;
-  s.duration_secs = 225;
+  s.art_version = 1;
+  s.soil = TFT_UI_SOIL_GOOD;
+  s.soil_percent = 42;
+  s.position_secs = 102;
+  s.duration_secs = 248;
   s.mute_available = true;
   render(&s, &base, &frame, out);
   write_ppm(dir, "airplay", out);
 
   // A one-second tick must only touch the time/progress band.
-  s.position_secs = 84;
+  s.position_secs = 103;
   memcpy(frame.px, base.px, sizeof(uint32_t) * W * H);
   tft_ui_render_dynamic(&frame, &s);
   int changed_rows = 0;
@@ -109,7 +112,7 @@ int main(int argc, char **argv) {
     int a, b;
     if (tft_gfx_to_rgb565(&frame, out, y, y + 1, &a, &b)) {
       changed_rows++;
-      CHECK(y >= 140 && y < 176, "tick changed row %d outside progress band", y);
+      CHECK(y >= 144 && y < 180, "tick changed row %d outside progress band", y);
     }
   }
   CHECK(changed_rows > 0, "tick changed nothing");
@@ -119,31 +122,71 @@ int main(int argc, char **argv) {
         "unchanged frame reported dirty");
 
   s.muted = true;
+  s.soil = TFT_UI_SOIL_LOW;
+  s.soil_percent = 27;
   render(&s, &base, &frame, out);
-  write_ppm(dir, "airplay_muted", out);
+  write_ppm(dir, "airplay_muted_low", out);
 
-  // Missing metadata and artwork, very long title.
+  // Missing metadata and artwork, very long title, dry plant.
   memset(&s, 0, sizeof(s));
   s.source = TFT_UI_SOURCE_AIRPLAY;
   s.play = TFT_UI_PAUSED;
   strcpy(s.title, "An Extremely Long Track Title That Cannot Possibly Fit Here");
+  strcpy(s.artist, "A Rather Long Artist Name");
+  strcpy(s.album, "Deluxe Anniversary Edition");
+  s.soil = TFT_UI_SOIL_NEEDS_WATER;
+  s.soil_percent = 12;
   s.mute_available = true;
+  s.duration_secs = 3723;
   render(&s, &base, &frame, out);
-  write_ppm(dir, "airplay_no_art", out);
+  write_ppm(dir, "airplay_no_art_dry", out);
 
   memset(&s, 0, sizeof(s));
   s.source = TFT_UI_SOURCE_RADIO;
   s.play = TFT_UI_PLAYING;
   strcpy(s.title, "Caf\xc3\xa9 del Mar \xe2\x80\x93 Live");
   strcpy(s.artist, "Ch\xc3\xb6r & Fr\xc3\xa8res");
+  s.soil = TFT_UI_SOIL_OFFLINE;
   render(&s, &base, &frame, out);
-  write_ppm(dir, "radio", out);
+  write_ppm(dir, "radio_sensor_offline", out);
+
+  memset(&s, 0, sizeof(s));
+  s.soil = TFT_UI_SOIL_UNAVAILABLE;
+  render(&s, &base, &frame, out);
+  write_ppm(dir, "idle_sensor_unavailable", out);
+
+  // Without a valid reading the percentage must not reach the screen.
+  uint16_t *other = calloc(W * H, 2);
+  s.soil_percent = 73;
+  render(&s, &base, &frame, other);
+  CHECK(!memcmp(out, other, W * H * 2), "invalid sensor showed a percentage");
+  free(other);
+
+  // The longest possible reading and label stay right of the divider.
+  s.soil = TFT_UI_SOIL_GOOD;
+  s.soil_percent = 100;
+  render(&s, &base, &frame, out);
+  write_ppm(dir, "idle_full", out);
+
+  // Sensor status mapping: calibration and validity come before the number.
+  CHECK(tft_ui_soil_state(false, false, false, 0, 20) ==
+            TFT_UI_SOIL_UNAVAILABLE, "uncalibrated");
+  CHECK(tft_ui_soil_state(true, false, false, 0, 20) == TFT_UI_SOIL_OFFLINE,
+        "implausible reading");
+  CHECK(tft_ui_soil_state(true, true, true, 15, 20) ==
+            TFT_UI_SOIL_NEEDS_WATER, "dry");
+  CHECK(tft_ui_soil_state(true, true, true, 25, 20) ==
+            TFT_UI_SOIL_NEEDS_WATER, "alert held by hysteresis");
+  CHECK(tft_ui_soil_state(true, true, false, 29, 20) == TFT_UI_SOIL_LOW, "low");
+  CHECK(tft_ui_soil_state(true, true, false, 30, 20) == TFT_UI_SOIL_GOOD,
+        "good");
 
   // Touch target.
-  CHECK(tft_ui_hit_mute(160, 200), "button centre not hit");
-  CHECK(tft_ui_hit_mute(125, 225), "button edge not hit");
-  CHECK(!tft_ui_hit_mute(160, 120), "text area hit");
-  CHECK(!tft_ui_hit_mute(40, 200), "left margin hit");
+  CHECK(tft_ui_hit_mute(118, 208), "button centre not hit");
+  CHECK(tft_ui_hit_mute(80, 232), "button edge not hit");
+  CHECK(!tft_ui_hit_mute(118, 153), "progress bar hit");
+  CHECK(!tft_ui_hit_mute(276, 208), "plant column hit");
+  CHECK(!tft_ui_hit_mute(20, 208), "left margin hit");
 
   // Malformed UTF-8 must not hang or overrun.
   memset(&s, 0, sizeof(s));

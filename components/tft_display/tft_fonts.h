@@ -27,3 +27,4 @@ typedef struct {
 extern const tft_font_t tft_font_title; // Inter SemiBold 18 px
 extern const tft_font_t tft_font_body;  // Inter Regular 15 px
 extern const tft_font_t tft_font_small; // Inter Medium 12 px
+extern const tft_font_t tft_font_large; // Inter SemiBold 28 px, "0-9 % -"

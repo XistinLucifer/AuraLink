@@ -18,59 +18,17 @@ static inline uint32_t blend(uint32_t dst, uint32_t src, unsigned a) {
     return src;
   }
   const unsigned ia = 255 - a;
-  unsigned r = (((src >> 16) & 0xff) * a + ((dst >> 16) & 0xff) * ia + 127) / 255;
+  unsigned r =
+      (((src >> 16) & 0xff) * a + ((dst >> 16) & 0xff) * ia + 127) / 255;
   unsigned g = (((src >> 8) & 0xff) * a + ((dst >> 8) & 0xff) * ia + 127) / 255;
   unsigned b = ((src & 0xff) * a + (dst & 0xff) * ia + 127) / 255;
   return (r << 16) | (g << 8) | b;
-}
-
-static inline uint32_t lerp_color(uint32_t a, uint32_t b, int t, int span) {
-  if (span <= 0) {
-    return a;
-  }
-  unsigned k = (unsigned)(t * 255 / span);
-  return blend(a, b, k);
 }
 
 void tft_gfx_fill(tft_canvas_t *c, uint32_t color) {
   const size_t n = (size_t)c->w * c->h;
   for (size_t i = 0; i < n; i++) {
     c->px[i] = color;
-  }
-}
-
-void tft_gfx_vgradient(tft_canvas_t *c, uint32_t top, uint32_t bottom) {
-  for (int y = 0; y < c->h; y++) {
-    const uint32_t col = lerp_color(top, bottom, y, c->h - 1);
-    uint32_t *row = c->px + (size_t)y * c->w;
-    for (int x = 0; x < c->w; x++) {
-      row[x] = col;
-    }
-  }
-}
-
-void tft_gfx_glow(tft_canvas_t *c, int cx, int cy, int radius, uint32_t color,
-                  uint8_t alpha) {
-  if (radius <= 0 || alpha == 0) {
-    return;
-  }
-  const int x0 = clampi(cx - radius, 0, c->w);
-  const int x1 = clampi(cx + radius, 0, c->w);
-  const int y0 = clampi(cy - radius, 0, c->h);
-  const int y1 = clampi(cy + radius, 0, c->h);
-  const float inv_r2 = 1.0f / ((float)radius * (float)radius);
-  for (int y = y0; y < y1; y++) {
-    uint32_t *row = c->px + (size_t)y * c->w;
-    const float dy = (float)(y - cy);
-    for (int x = x0; x < x1; x++) {
-      const float dx = (float)(x - cx);
-      float t = 1.0f - (dx * dx + dy * dy) * inv_r2;
-      if (t <= 0.0f) {
-        continue;
-      }
-      t = t * t;
-      row[x] = blend(row[x], color, (unsigned)(t * alpha + 0.5f));
-    }
   }
 }
 
@@ -126,8 +84,8 @@ void tft_gfx_fill_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
   const int x0 = clampi(x, 0, c->w), x1 = clampi(x + w, 0, c->w);
   const int y0 = clampi(y, 0, c->h), y1 = clampi(y + h, 0, c->h);
   for (int yy = y0; yy < y1; yy++) {
-    const int a = alpha_top + (alpha_bottom - alpha_top) * (yy - y) /
-                                  (h > 1 ? h - 1 : 1);
+    const int a =
+        alpha_top + (alpha_bottom - alpha_top) * (yy - y) / (h > 1 ? h - 1 : 1);
     const bool corner_row = (yy < y + r) || (yy >= y + h - r);
     uint32_t *row = c->px + (size_t)yy * c->w;
     for (int xx = x0; xx < x1; xx++) {
@@ -137,38 +95,6 @@ void tft_gfx_fill_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
         row[xx] = blend(row[xx], color, (unsigned)(cov * a + 0.5f));
       } else {
         row[xx] = blend(row[xx], color, (unsigned)a);
-      }
-    }
-  }
-}
-
-void tft_gfx_stroke_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
-                          uint32_t color, uint8_t alpha_top,
-                          uint8_t alpha_bottom) {
-  if (w <= 2 || h <= 2) {
-    return;
-  }
-  r = clampi(r, 1, (w < h ? w : h) / 2);
-  const int x0 = clampi(x, 0, c->w), x1 = clampi(x + w, 0, c->w);
-  const int y0 = clampi(y, 0, c->h), y1 = clampi(y + h, 0, c->h);
-  for (int yy = y0; yy < y1; yy++) {
-    const int a = alpha_top + (alpha_bottom - alpha_top) * (yy - y) /
-                                  (h > 1 ? h - 1 : 1);
-    const bool edge_row = (yy <= y + r) || (yy >= y + h - r - 1);
-    uint32_t *row = c->px + (size_t)yy * c->w;
-    for (int xx = x0; xx < x1; xx++) {
-      if (!edge_row && xx > x && xx < x + w - 1) {
-        xx = x + w - 2; // skip the interior of straight rows
-        continue;
-      }
-      const float outer = rrect_coverage(xx, yy, (float)x, (float)y, (float)w,
-                                         (float)h, (float)r);
-      const float inner =
-          rrect_coverage(xx, yy, (float)x + 1.0f, (float)y + 1.0f,
-                         (float)w - 2.0f, (float)h - 2.0f, (float)r - 1.0f);
-      const float cov = outer - inner;
-      if (cov > 0.0f) {
-        row[xx] = blend(row[xx], color, (unsigned)(cov * a + 0.5f));
       }
     }
   }
@@ -202,6 +128,58 @@ void tft_gfx_blit565_rrect(tft_canvas_t *c, int x, int y, int w, int h, int r,
       } else {
         row[xx] = col;
       }
+    }
+  }
+}
+
+void tft_gfx_arc(tft_canvas_t *c, int cx, int cy, float r, float thickness,
+                 float start_deg, float sweep_deg, uint32_t color) {
+  if (sweep_deg <= 0.0f) {
+    return;
+  }
+  const float rad = 3.14159265f / 180.0f;
+  const float half = thickness / 2.0f;
+  const float ax = r * cosf(start_deg * rad), ay = r * sinf(start_deg * rad);
+  const float bx = r * cosf((start_deg + sweep_deg) * rad);
+  const float by = r * sinf((start_deg + sweep_deg) * rad);
+  const int reach = (int)(r + half) + 2;
+  for (int y = clampi(cy - reach, 0, c->h); y < clampi(cy + reach, 0, c->h);
+       y++) {
+    uint32_t *row = c->px + (size_t)y * c->w;
+    for (int x = clampi(cx - reach, 0, c->w); x < clampi(cx + reach, 0, c->w);
+         x++) {
+      const float dx = (float)(x - cx), dy = (float)(y - cy);
+      float rel = fmodf(atan2f(dy, dx) / rad - start_deg, 360.0f);
+      if (rel < 0.0f) {
+        rel += 360.0f;
+      }
+      // Distance to the arc's mid-line, or to the nearer end past it.
+      const float d =
+          rel <= sweep_deg
+              ? fabsf(sqrtf(dx * dx + dy * dy) - r)
+              : sqrtf(fminf((dx - ax) * (dx - ax) + (dy - ay) * (dy - ay),
+                            (dx - bx) * (dx - bx) + (dy - by) * (dy - by)));
+      const float cov = fminf(half + 0.5f - d, 1.0f);
+      if (cov > 0.0f) {
+        row[x] = blend(row[x], color, (unsigned)(cov * 255.0f + 0.5f));
+      }
+    }
+  }
+}
+
+void tft_gfx_image(tft_canvas_t *c, int x, int y, const tft_image_t *img) {
+  for (int iy = 0; iy < img->h; iy++) {
+    const int yy = y + iy;
+    for (int ix = 0; ix < img->w; ix++) {
+      const int xx = x + ix;
+      const int n = iy * img->w + ix;
+      const uint8_t byte = img->alpha[n >> 1];
+      const unsigned a = (n & 1) ? (byte & 0x0f) : (byte >> 4);
+      if (a == 0 || yy < 0 || yy >= c->h || xx < 0 || xx >= c->w) {
+        continue;
+      }
+      uint32_t *p = c->px + (size_t)yy * c->w + xx;
+      *p = blend(*p, rgb565_to_888(img->rgb565[n]), a * 17u);
     }
   }
 }
@@ -366,8 +344,8 @@ bool tft_gfx_to_rgb565(const tft_canvas_t *c, uint16_t *dst, int y0, int y1,
     for (int x = 0; x < c->w; x++) {
       const unsigned t = k_bayer4[y & 3][x & 3];
       const uint32_t p = src[x];
-      unsigned r = ((p >> 16) & 0xff) + (t >> 1);     // 0..7 for 5-bit
-      unsigned g = ((p >> 8) & 0xff) + (t >> 2);      // 0..3 for 6-bit
+      unsigned r = ((p >> 16) & 0xff) + (t >> 1); // 0..7 for 5-bit
+      unsigned g = ((p >> 8) & 0xff) + (t >> 2);  // 0..3 for 6-bit
       unsigned b = (p & 0xff) + (t >> 1);
       r = r > 255 ? 255 : r;
       g = g > 255 ? 255 : g;
@@ -392,32 +370,4 @@ bool tft_gfx_to_rgb565(const tft_canvas_t *c, uint16_t *dst, int y0, int y1,
   *x0 = lo;
   *x1 = hi;
   return true;
-}
-
-uint32_t tft_gfx_accent(const uint16_t *rgb565, size_t count) {
-  if (rgb565 == NULL || count == 0) {
-    return 0;
-  }
-  uint64_t sr = 0, sg = 0, sb = 0;
-  for (size_t i = 0; i < count; i++) {
-    const uint32_t p = rgb565_to_888(rgb565[i]);
-    sr += (p >> 16) & 0xff;
-    sg += (p >> 8) & 0xff;
-    sb += p & 0xff;
-  }
-  float r = (float)sr / count, g = (float)sg / count, b = (float)sb / count;
-  // Push away from grey so muted covers still tint the glass a little.
-  const float mean = (r + g + b) / 3.0f;
-  r = mean + (r - mean) * 1.6f;
-  g = mean + (g - mean) * 1.6f;
-  b = mean + (b - mean) * 1.6f;
-  float mx = fmaxf(r, fmaxf(g, b));
-  if (mx < 1.0f) {
-    mx = 1.0f;
-  }
-  const float k = 190.0f / mx; // mid brightness: a glow, not a floodlight
-  r = clampi((int)(r * k), 24, 255);
-  g = clampi((int)(g * k), 24, 255);
-  b = clampi((int)(b * k), 24, 255);
-  return tft_rgb((uint8_t)r, (uint8_t)g, (uint8_t)b);
 }

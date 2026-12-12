@@ -11,7 +11,8 @@
  *    listener (the same rules the OLED uses for AirPlay's spurious
  *    position=0 updates),
  *  - the cover from album_art_copy(), decoded only when its version changes,
- *  - mute from playback_control_is_muted().
+ *  - mute from playback_control_is_muted(),
+ *  - soil moisture from soil_get_status(), the soil task's cached reading.
  *
  * The listener only records and wakes the task. The task owns the SPI bus
  * (panel and touch never run concurrently), renders into PSRAM canvases and
@@ -23,13 +24,16 @@
 #include "album_art.h"
 #include "playback_control.h"
 #include "playback_events.h"
-#include "settings.h"
+#include "sdkconfig.h"
 #include "spiram_task.h"
 #include "tft_art.h"
 #include "tft_gfx.h"
 #include "tft_panel.h"
 #include "tft_touch.h"
 #include "tft_ui.h"
+#ifdef CONFIG_SOIL_SENSOR
+#include "soil.h"
+#endif
 
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
@@ -265,13 +269,12 @@ static bool check_pins(void) {
 // Task
 // ---------------------------------------------------------------------------
 
-static tft_canvas_t s_base;  // static layer: background, card, art, text
+static tft_canvas_t s_base;  // static layer: background, art, text, plant
 static tft_canvas_t s_frame; // base + dynamic layer
 static uint16_t *s_fb565;    // what the panel shows, big-endian RGB565
 static uint16_t *s_art;      // decoded cover, TFT_UI_ART_SIZE^2
 static bool s_art_valid;
 static uint32_t s_art_version;
-static uint32_t s_accent;
 
 static void split_radio_title(const char *in, char *title, char *artist) {
   // Stream titles are usually "Artist - Title".
@@ -294,7 +297,6 @@ static void refresh_art(void) {
   }
   s_art_version = version;
   s_art_valid = false;
-  s_accent = 0;
   if (!available) {
     return;
   }
@@ -310,7 +312,6 @@ static void refresh_art(void) {
   album_art_free(data);
   if (err == ESP_OK) {
     s_art_valid = true;
-    s_accent = tft_gfx_accent(s_art, TFT_UI_ART_SIZE * TFT_UI_ART_SIZE);
   } else {
     ESP_LOGI(TAG, "Artwork not shown (%s): %s", mime ? mime : "?",
              esp_err_to_name(err));
@@ -319,7 +320,6 @@ static void refresh_art(void) {
 
 static void gather(tft_ui_state_t *s) {
   memset(s, 0, sizeof(*s));
-  settings_get_device_name(s->device_name, sizeof(s->device_name));
 
   const playback_source_t active = playback_events_active_source();
   switch (active) {
@@ -365,7 +365,7 @@ static void gather(tft_ui_state_t *s) {
     refresh_art();
     if (s_art_valid) {
       s->art = s_art;
-      s->accent = s_accent;
+      s->art_version = s_art_version;
     }
   }
 
@@ -373,13 +373,22 @@ static void gather(tft_ui_state_t *s) {
   s->mute_available =
       playback_control_get_source() == PLAYBACK_SOURCE_AIRPLAY &&
       playback_events_source_active(PLAYBACK_SOURCE_AIRPLAY);
+
+#ifdef CONFIG_SOIL_SENSOR
+  soil_status_t soil;
+  soil_get_status(&soil);
+  s->soil = tft_ui_soil_state(soil.calibrated, soil.valid, soil.needs_water,
+                              soil.percent, soil.alert_percent);
+  // Left at 0 without a valid reading, so it cannot trigger a redraw.
+  s->soil_percent = soil.valid ? soil.percent : 0;
+#endif
 }
 
 static bool static_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
   return a->source != b->source || a->art != b->art ||
-         a->accent != b->accent || strcmp(a->title, b->title) ||
-         strcmp(a->artist, b->artist) || strcmp(a->album, b->album) ||
-         strcmp(a->device_name, b->device_name);
+         a->art_version != b->art_version || a->soil != b->soil ||
+         a->soil_percent != b->soil_percent || strcmp(a->title, b->title) ||
+         strcmp(a->artist, b->artist) || strcmp(a->album, b->album);
 }
 
 static bool dynamic_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
