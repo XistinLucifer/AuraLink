@@ -5,6 +5,7 @@
 # sources are conditional, so with CONFIG_TFT_DISPLAY_ENABLED off nothing is
 # compiled and the inline no-op in tft_display.h is all the firmware sees.
 idf_component_register(
+    SRCS "tft_display_stub.c"
     INCLUDE_DIRS "include"
     REQUIRES esp_lcd esp_driver_spi
     PRIV_REQUIRES esp_driver_gpio esp_timer esp_rom esp_hw_support heap
