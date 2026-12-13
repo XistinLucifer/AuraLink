@@ -63,6 +63,7 @@ static struct {
 
 static TaskHandle_t s_task;
 static const display_status_ops_t *s_status;
+static bool s_standby; // written by the display task, read by others
 
 // Wake the display task. Safe from any task; never blocks.
 static void display_wake(void) {
@@ -731,6 +732,8 @@ static void enter_screen(screen_t screen) {
   }
 
   const bool off = (screen == SCREEN_OFF);
+  __atomic_store_n(&s_standby, off || screen == SCREEN_STANDBY,
+                   __ATOMIC_RELAXED);
   if (off != s_task_state.power_save) {
     u8g2_SetPowerSave(&s_u8g2, off ? 1 : 0);
     s_task_state.power_save = off;
@@ -938,6 +941,10 @@ void display_notify_homekit(display_homekit_event_t event,
   taskEXIT_CRITICAL(&s_display_mux);
 
   display_wake();
+}
+
+bool display_is_standby(void) {
+  return __atomic_load_n(&s_standby, __ATOMIC_RELAXED);
 }
 
 // ============================================================================

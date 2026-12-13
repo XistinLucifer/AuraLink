@@ -12,7 +12,7 @@ Built for the **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM), AuraLink combines wi
 - Encrypted session handling, network discovery, and PTP-based audio timing.
 - Optional **classic AirPlay 1 / RAOP mode** for compatible senders. This is a stored setting that takes effect after a restart, not a simultaneous second receiver.
 - Track title, artist, album, playback state, and progress metadata.
-- Album artwork reception for the standard N16R8 profile, displayed in the web interface (and on the optional TFT) when the sender provides a supported image.
+- Album artwork reception for the standard N16R8 profile, displayed in the web interface (and on the TFT) when the sender provides a supported image.
 
 ### Internet radio
 
@@ -49,7 +49,7 @@ Open the device's IP address in a browser to manage and monitor AuraLink:
 ### Displays and status lighting
 
 - 128×64 SSD1306 OLED status display on the standard N16R8 profile, driven by device state: a boot animation, a first-time Wi-Fi setup screen, a no-Wi-Fi screen, the HomeKit setup code while a controller is pairing, a "connected" animation, an AirPlay volume overlay, a radio connecting animation, playback screens with track details and progress, and a standby/idle logo that powers the panel down after a while.
-- Optional 2.8-inch **touchscreen TFT** showing the album cover, a music visualizer, the plant's soil moisture and a single local **mute** button. It is independent of the OLED. See [Optional TFT display](#optional-tft-display-28-inch-ili9341-touch).
+- 2.8-inch **touchscreen TFT** showing the album cover, a music visualizer, the plant's soil moisture and a single local **mute** button. It is independent of the OLED. See [TFT display](#tft-display-28-inch-ili9341-touch).
 - RGB status LED with brightness control and playback/status indication.
 
 ### Optional plant-soil monitoring
@@ -87,9 +87,9 @@ The repository's standard firmware target is:
 
 The OLED's default I²C address is `0x3C`. **The PCM5102A module's SCK / MCLK pad is shorted to GND by default. Leave this pad connected to GND and do not connect it to ESP32 GPIO 8 or any other driven GPIO.** AuraLink's firmware may generate an optional I²S master-clock signal on GPIO 8, but that signal is not connected to the DAC. The DAC uses BCK as its clock reference. Check the labels and power requirements of your specific board and DAC before wiring. Do not connect the DAC's analog outputs to the ESP32.
 
-### Optional TFT display (2.8-inch ILI9341, touch)
+### TFT display (2.8-inch ILI9341, touch)
 
-An additional 240×320 SPI TFT sits beside the OLED, which is unchanged and still shows the track text and times. In landscape, on a light ivory background:
+A 240×320 SPI TFT sits beside the OLED, which is unchanged and still shows the track text and times. In landscape, on a light ivory background:
 
 - **NOW PLAYING** and the album cover on the left.
 - A circular **visualizer** on the right. The outer ring and centre dot follow a frequency analysis of the audio actually being played (AirPlay or radio), and a dot travels round the inner ring with the AirPlay track's progress. It keeps moving while muted, because the music is still streaming.
@@ -97,7 +97,11 @@ An additional 240×320 SPI TFT sits beside the OLED, which is unchanged and stil
 
 The touchscreen has exactly one control, a **local mute** button above the visualizer. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers, and internet radio, show a placeholder.
 
-Build option: `CONFIG_TFT_DISPLAY_ENABLED` (on in the standard profile; set it to `n`, or add `config/sdkconfig.defaults.no-tft`, to build without any TFT code). All pins below are Kconfig options under *TFT Display*.
+**Flip clock.** At the moment the OLED starts its standby animation (2 minutes with nothing happening by default), the TFT changes to a flip clock with the date. The TFT stays on: it keeps showing the clock after the OLED panel powers off, and while radio plays or other things wake the OLED. It returns to the screen above only when AirPlay is heard again (music you muted on the TFT counts, so the mute button stays reachable). Because it follows the OLED, the clock does not appear while the OLED never rests, such as with Wi-Fi down or a sender connected that has not played anything.
+
+The time comes from `pool.ntp.org`, so the cards show dashes until the first sync. It is 12-hour at UTC+6 by default; change `CONFIG_TFT_CLOCK_UTC_OFFSET_MINUTES` and `CONFIG_TFT_CLOCK_24_HOUR` under *TFT Display* (daylight saving is not applied).
+
+All pins below are Kconfig options under *TFT Display*.
 
 The table follows the physical order of the module's 14-pin header, first pin at the top when the header is on the left and the board is viewed from the back, so it can be used on a breadboard where the labels are hidden:
 
@@ -208,7 +212,7 @@ Replace `/dev/ttyUSB0` with your system's serial port. For the merged factory im
 
 ## Continuous integration and tests
 
-The GitHub Actions workflow runs on pushes and can also be started manually. It checks out the repository and submodules, runs the HomeKit, OLED-display, soil-sensor and TFT-renderer host tests, builds the ESP32-S3 firmware with ESP-IDF 6.1 (and a second time with the TFT disabled), and uploads the factory image and build configuration artifacts.
+The GitHub Actions workflow runs on pushes and can also be started manually. It checks out the repository and submodules, runs the HomeKit, OLED-display, soil-sensor and TFT-renderer host tests, builds the ESP32-S3 firmware with ESP-IDF 6.1, and uploads the factory image and build configuration artifacts.
 
 ## Project layout
 
@@ -228,7 +232,7 @@ AuraLink/
 │   ├── boards/         # ESP32-S3 board profile and partition table
 │   ├── dac_pcm51xx/    # PCM5102A-compatible DAC driver
 │   ├── display/        # SSD1306 OLED screens and renderer
-│   └── tft_display/    # Optional ILI9341 + XPT2046 touch TFT
+│   └── tft_display/    # ILI9341 + XPT2046 touch TFT
 ├── config/             # ESP-IDF defaults and N16R8 product profile
 ├── data/               # Web control-panel assets
 ├── scripts/            # Build helpers (SPIFFS image, TFT font generator)

@@ -11,7 +11,11 @@
  *  - the visualizer from audio_tap_latest(), the PCM the playback task is
  *    sending out, analysed here with a small FFT,
  *  - mute from playback_control_is_muted(),
- *  - soil moisture from soil_get_status(), the soil task's cached reading.
+ *  - soil moisture from soil_get_status(), the soil task's cached reading,
+ *  - the flip clock's time from SNTP, started once Wi-Fi is up.
+ *
+ * While the OLED is in standby (display_is_standby()) the screen is taken over
+ * by the flip clock, until AirPlay is heard again.
  *
  * The listener only records and wakes the task. The task owns the SPI bus
  * (panel and touch never run concurrently), renders into PSRAM canvases and
@@ -23,16 +27,19 @@
 
 #include "album_art.h"
 #include "audio_tap.h"
+#include "display.h"
 #include "playback_control.h"
 #include "playback_events.h"
 #include "sdkconfig.h"
 #include "spiram_task.h"
 #include "tft_art.h"
+#include "tft_clock.h"
 #include "tft_gfx.h"
 #include "tft_panel.h"
 #include "tft_spectrum.h"
 #include "tft_touch.h"
 #include "tft_ui.h"
+#include "wifi.h"
 #ifdef CONFIG_SOIL_SENSOR
 #include "soil.h"
 #endif
@@ -40,12 +47,15 @@
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_netif_sntp.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static const char *TAG = "tft";
 
@@ -60,6 +70,13 @@ static const char *TAG = "tft";
 #define FRAME_MS 40          // animation frame and touch polling period
 #define REFRESH_MS 250       // state re-check period while nothing happens
 #define MUTE_DEBOUNCE_US (350 * 1000)
+#define AUDIBLE_PEAK 32                 // about -60 dBFS
+#define MUSIC_HOLD_US (5 * 1000 * 1000) // bridges gaps and quiet passages
+#ifdef CONFIG_TFT_CLOCK_24_HOUR
+#define CLOCK_24_HOUR true
+#else
+#define CLOCK_24_HOUR false
+#endif
 
 #define W TFT_UI_WIDTH
 #define H TFT_UI_HEIGHT
@@ -395,6 +412,51 @@ static void compose_visualizer(const tft_ui_state_t *s) {
   tft_ui_render_dynamic(&s_frame, s);
 }
 
+// ---------------------------------------------------------------------------
+// Flip clock
+// ---------------------------------------------------------------------------
+
+// Fetch wall-clock time once Wi-Fi (and so the TCP/IP stack) is up. SNTP keeps
+// it in step from then on.
+static void sync_time_poll(void) {
+  static bool started;
+  if (started || !wifi_is_connected()) {
+    return;
+  }
+  started = true;
+  esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  const esp_err_t err = esp_netif_sntp_init(&config);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Time sync not started: %s", esp_err_to_name(err));
+  }
+}
+
+// Whether AirPlay is sending something audible. "Playing" alone is not enough:
+// it is reported as soon as a session sets up. A local mute counts as music
+// (the stream is still running, and its unmute button must stay reachable).
+static bool airplay_music(int64_t now) {
+  static int64_t heard_us;
+  if (playback_events_active_source() != PLAYBACK_SOURCE_AIRPLAY) {
+    heard_us = 0;
+    return false;
+  }
+  if ((playback_events_any_playing() || playback_control_is_muted()) &&
+      audio_tap_latest(s_samples, TFT_SPECTRUM_SAMPLES)) {
+    for (int i = 0; i < TFT_SPECTRUM_SAMPLES; i++) {
+      if (abs(s_samples[i]) > AUDIBLE_PEAK) {
+        heard_us = now;
+        break;
+      }
+    }
+  }
+  return heard_us != 0 && now - heard_us < MUSIC_HOLD_US;
+}
+
+static tft_clock_time_t clock_now(void) {
+  return tft_clock_time((int64_t)time(NULL),
+                        CONFIG_TFT_CLOCK_UTC_OFFSET_MINUTES, CLOCK_24_HOUR);
+}
+
 // Convert the frame and send whatever changed, a strip at a time.
 static void flush(bool full) {
   int strips = 0;
@@ -418,15 +480,15 @@ static void flush(bool full) {
   ESP_LOGD(TAG, "Flushed %d strips", strips);
 }
 
-// Send what changed inside the visualizer's rectangle.
-static void flush_visualizer(void) {
-  const int end = TFT_UI_VIZ_Y + TFT_UI_VIZ_H;
-  for (int y = TFT_UI_VIZ_Y; y < end; y += TFT_PANEL_STRIP_ROWS) {
+// Send what changed inside one rectangle.
+static void flush_area(int left, int top, int width, int height) {
+  const int end = top + height;
+  for (int y = top; y < end; y += TFT_PANEL_STRIP_ROWS) {
     const int y1 =
         y + TFT_PANEL_STRIP_ROWS < end ? y + TFT_PANEL_STRIP_ROWS : end;
     int x0, x1;
-    if (tft_gfx_to_rgb565_area(&s_frame, s_fb565, TFT_UI_VIZ_X,
-                               TFT_UI_VIZ_X + TFT_UI_VIZ_W, y, y1, &x0, &x1) &&
+    if (tft_gfx_to_rgb565_area(&s_frame, s_fb565, left, left + width, y, y1,
+                               &x0, &x1) &&
         tft_panel_push(s_fb565, x0, x1, y, y1) != ESP_OK) {
       ESP_LOGW(TAG, "Panel write failed");
       break;
@@ -486,12 +548,60 @@ static void tft_task(void *arg) {
 
   int64_t last_refresh = 0;
   int64_t last_toggle = 0;
+  tft_clock_t flip_clock;
+  bool clock_on = false;
   while (true) {
     bool force = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(FRAME_MS)) > 0;
     const int64_t now = esp_timer_get_time();
 
+    sync_time_poll();
+    const bool want_clock = tft_clock_should_show(
+        clock_on, display_is_standby(), airplay_music(now));
+
+    // Polled even on the clock so a press is not carried over; the hidden mute
+    // button only works while its screen is up.
     int tx, ty;
-    if (touch_ok && tft_touch_poll_press(&tx, &ty) && tft_ui_hit_mute(tx, ty)) {
+    const bool tapped = touch_ok && tft_touch_poll_press(&tx, &ty);
+
+    if (want_clock) {
+      const tft_clock_time_t t = clock_now();
+      if (!clock_on) {
+        clock_on = true;
+        tft_clock_draw(&flip_clock, &s_frame, &t);
+        flush(false);
+        ESP_LOGI(TAG, "Clock up");
+        continue;
+      }
+      const unsigned dirty = tft_clock_tick(&flip_clock, &s_frame, &t);
+      if (dirty & TFT_CLOCK_DATE) {
+        flush_area(0, TFT_CLOCK_DATE_Y, W, TFT_CLOCK_DATE_H);
+      }
+      if (dirty & TFT_CLOCK_LEFT) {
+        flush_area(TFT_CLOCK_LEFT_X, TFT_CLOCK_CARD_Y, TFT_CLOCK_CARD_W,
+                   TFT_CLOCK_CARD_H);
+      }
+      if (dirty & TFT_CLOCK_RIGHT) {
+        flush_area(TFT_CLOCK_RIGHT_X, TFT_CLOCK_CARD_Y, TFT_CLOCK_CARD_W,
+                   TFT_CLOCK_CARD_H);
+      }
+      continue;
+    }
+
+    if (clock_on) { // AirPlay is back: restore the Now Playing screen
+      clock_on = false;
+      tft_spectrum_init(s_spectrum);
+      memset(cur.bands, 0, sizeof(cur.bands));
+      cur.pulse = 0;
+      gather(&cur);
+      tft_ui_render_static(&s_base, &cur);
+      compose(&cur);
+      flush(false);
+      last_refresh = now;
+      ESP_LOGI(TAG, "Clock down");
+      continue;
+    }
+
+    if (tapped && tft_ui_hit_mute(tx, ty)) {
       if (!cur.mute_available) {
         ESP_LOGI(TAG, "Mute tapped with no AirPlay session; ignored");
       } else if (now - last_toggle > MUTE_DEBOUNCE_US) {
@@ -518,7 +628,7 @@ static void tft_task(void *arg) {
       flush(false);
     } else if (dynamic_differs(&cur, &next)) {
       compose_visualizer(&next);
-      flush_visualizer();
+      flush_area(TFT_UI_VIZ_X, TFT_UI_VIZ_Y, TFT_UI_VIZ_W, TFT_UI_VIZ_H);
     }
     cur = next;
   }

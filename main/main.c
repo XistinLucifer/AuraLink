@@ -510,7 +510,7 @@ void app_main(void) {
   display_init(iot_board_get_handle(BOARD_I2C_DISP_ID));
 #endif
 
-  // Optional 2.8" TFT beside the OLED. A failure leaves it off; it must not
+  // The 2.8" TFT beside the OLED. A failure leaves it off; it must not
   // stop audio, AirPlay, HomeKit or the OLED.
   esp_err_t tft_err = tft_display_init();
   if (tft_err != ESP_OK) {

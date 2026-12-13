@@ -8,6 +8,7 @@
 // Run through tests/tft_display/run.py.
 
 #include "audio_tap.h"
+#include "tft_clock.h"
 #include "tft_gfx.h"
 #include "tft_spectrum.h"
 #include "tft_ui.h"
@@ -190,6 +191,118 @@ static void test_tap(void) {
   CHECK(!audio_tap_latest(mono, 512), "stale audio reported as playing");
 }
 
+static void snapshot(const tft_canvas_t *frame, uint16_t *out, const char *dir,
+                     const char *name) {
+  int a, b;
+  tft_gfx_to_rgb565(frame, out, 0, H, &a, &b);
+  write_ppm(dir, name, out);
+}
+
+// Pixels may only change inside the areas tft_clock_tick() reports, which is
+// all the display task sends to the panel.
+static void check_clock_dirty(const uint32_t *before, const uint32_t *after,
+                              unsigned dirty) {
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      if (before[y * W + x] == after[y * W + x]) {
+        continue;
+      }
+      const bool card_row =
+          y >= TFT_CLOCK_CARD_Y && y < TFT_CLOCK_CARD_Y + TFT_CLOCK_CARD_H;
+      const bool ok =
+          ((dirty & TFT_CLOCK_LEFT) && card_row && x >= TFT_CLOCK_LEFT_X &&
+           x < TFT_CLOCK_LEFT_X + TFT_CLOCK_CARD_W) ||
+          ((dirty & TFT_CLOCK_RIGHT) && card_row && x >= TFT_CLOCK_RIGHT_X &&
+           x < TFT_CLOCK_RIGHT_X + TFT_CLOCK_CARD_W) ||
+          ((dirty & TFT_CLOCK_DATE) && y >= TFT_CLOCK_DATE_Y &&
+           y < TFT_CLOCK_DATE_Y + TFT_CLOCK_DATE_H);
+      if (!ok) {
+        CHECK(false, "clock changed %d,%d outside dirty %u", x, y, dirty);
+        return;
+      }
+    }
+  }
+}
+
+static void test_clock(tft_canvas_t *frame, uint16_t *out, const char *dir) {
+  // 2026-12-16 05:59:00 UTC is Wednesday 11:59 AM at UTC+6.
+  const int64_t t0 = 1797400740;
+  tft_clock_time_t t = tft_clock_time(t0, 360, false);
+  CHECK(t.valid && t.hour == 11 && t.minute == 59 && t.pm == 0 &&
+            t.weekday == 3 && t.month == 12 && t.day == 16,
+        "local time %u:%u pm %d wd %u %u/%u", t.hour, t.minute, t.pm, t.weekday,
+        t.month, t.day);
+  const tft_clock_time_t noon = tft_clock_time(t0 + 60, 360, false);
+  CHECK(noon.hour == 12 && noon.minute == 0 && noon.pm == 1, "noon");
+  const tft_clock_time_t night =
+      tft_clock_time(t0 + 12 * 3600 + 60, 360, false);
+  CHECK(night.hour == 12 && night.pm == 0 && night.day == 17, "midnight");
+  const tft_clock_time_t h24 = tft_clock_time(t0 + 3600 * 2, 360, true);
+  CHECK(h24.hour == 13 && h24.pm == -1, "24-hour");
+  const tft_clock_time_t unset = tft_clock_time(1234, 360, false);
+  CHECK(!unset.valid, "unsynced time accepted");
+
+  tft_clock_t clock;
+  uint32_t *before = malloc((size_t)W * H * 4);
+
+  tft_clock_draw(&clock, frame, &unset);
+  snapshot(frame, out, dir, "clock_waiting");
+  CHECK(tft_clock_tick(&clock, frame, &unset) == 0, "redrew without a time");
+  CHECK(tft_clock_tick(&clock, frame, &t) ==
+            (TFT_CLOCK_LEFT | TFT_CLOCK_RIGHT | TFT_CLOCK_DATE),
+        "time arriving did not redraw");
+  snapshot(frame, out, dir, "clock");
+  CHECK(tft_clock_tick(&clock, frame, &t) == 0, "redrew with nothing new");
+
+  // 11:59 AM to noon: both cards flip for 16 frames, then rest.
+  int frames = 0;
+  for (int i = 0; i < 40; i++) {
+    memcpy(before, frame->px, (size_t)W * H * 4);
+    const unsigned dirty = tft_clock_tick(&clock, frame, &noon);
+    if (!dirty) {
+      break;
+    }
+    CHECK(dirty == (TFT_CLOCK_LEFT | TFT_CLOCK_RIGHT), "flip areas %u", dirty);
+    check_clock_dirty(before, frame->px, dirty);
+    frames++;
+    if (frames == 7) {
+      snapshot(frame, out, dir, "clock_flip_falling");
+    }
+    if (frames == 13) {
+      snapshot(frame, out, dir, "clock_flip_landing");
+    }
+  }
+  CHECK(frames == TFT_CLOCK_FLIP_FRAMES, "flip took %d frames", frames);
+
+  // A finished flip looks the same as a fresh draw.
+  memcpy(before, frame->px, (size_t)W * H * 4);
+  tft_clock_draw(&clock, frame, &noon);
+  CHECK(!memcmp(before, frame->px, (size_t)W * H * 4),
+        "flip did not end on the new time");
+  snapshot(frame, out, dir, "clock_noon");
+
+  // A minute later only the minute card moves; midnight also redraws the date.
+  const tft_clock_time_t minute = tft_clock_time(t0 + 120, 360, false);
+  CHECK(tft_clock_tick(&clock, frame, &minute) == TFT_CLOCK_RIGHT, "minute");
+  memcpy(before, frame->px, (size_t)W * H * 4);
+  const unsigned d = tft_clock_tick(&clock, frame, &night);
+  CHECK(d == (TFT_CLOCK_LEFT | TFT_CLOCK_RIGHT | TFT_CLOCK_DATE), "day %u", d);
+  check_clock_dirty(before, frame->px, d);
+
+  // The longest date fits the screen: "WEDNESDAY, DEC 30".
+  const tft_clock_time_t wide = tft_clock_time(t0 + 14 * 86400, 360, false);
+  tft_clock_draw(&clock, frame, &wide);
+  snapshot(frame, out, dir, "clock_wide_date");
+  free(before);
+
+  // Latch: standby raises it, only AirPlay music takes it down.
+  CHECK(!tft_clock_should_show(false, false, false), "up without standby");
+  CHECK(tft_clock_should_show(false, true, false), "standby did not raise it");
+  CHECK(tft_clock_should_show(true, false, false), "OLED waking took it down");
+  CHECK(!tft_clock_should_show(true, false, true), "music did not dismiss it");
+  CHECK(!tft_clock_should_show(true, true, true), "music did not win");
+}
+
 int main(int argc, char **argv) {
   const char *dir = argc > 1 ? argv[1] : ".";
   tft_canvas_t base = {calloc(W * H, 4), W, H};
@@ -294,6 +407,7 @@ int main(int argc, char **argv) {
 
   test_spectrum();
   test_tap();
+  test_clock(&frame, out, dir);
 
   free(base.px);
   free(frame.px);

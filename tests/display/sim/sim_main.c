@@ -61,6 +61,14 @@ static const char *NAMES[] = {"NONE", "BOOT", "HK_CODE", "CONNECT", "VOLUME", "S
                               "NO_WIFI", "RADIO", "PLAYBACK", "STANDBY", "IDLE", "OFF"};
 
 static void log_screen(void) {
+  // What the TFT clock follows: true exactly on standby and panel-off.
+  if (s_task_state.screen != SCREEN_NONE &&
+      display_is_standby() != (s_task_state.screen == SCREEN_STANDBY ||
+                               s_task_state.screen == SCREEN_OFF)) {
+    fprintf(stderr, "display_is_standby() wrong on screen %d\n",
+            (int)s_task_state.screen);
+    exit(3);
+  }
   if (s_task_state.screen != g_last) {
     g_last = s_task_state.screen;
     printf("%lld %s%s\n", (long long)(g_now_us / 1000), NAMES[g_last],
