@@ -2,26 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * TFT Now Playing display task.
+ * TFT display task.
  *
  * Data comes from the existing shared state, not a pipeline of its own:
- *  - track text from playback_events_get_metadata() (the same now-playing the
- *    web UI polls),
- *  - play/pause transitions and the progress anchor from a playback_events
- *    listener (the same rules the OLED uses for AirPlay's spurious
- *    position=0 updates),
  *  - the cover from album_art_copy(), decoded only when its version changes,
+ *  - track progress from a playback_events listener (the same rules the OLED
+ *    uses for AirPlay's spurious position=0 updates),
+ *  - the visualizer from audio_tap_latest(), the PCM the playback task is
+ *    sending out, analysed here with a small FFT,
  *  - mute from playback_control_is_muted(),
  *  - soil moisture from soil_get_status(), the soil task's cached reading.
  *
  * The listener only records and wakes the task. The task owns the SPI bus
  * (panel and touch never run concurrently), renders into PSRAM canvases and
- * sends only the rows that differ from what the panel already shows.
+ * sends only what differs from what the panel already shows. While the
+ * visualizer moves, only its rectangle is redrawn.
  */
 
 #include "tft_display.h"
 
 #include "album_art.h"
+#include "audio_tap.h"
 #include "playback_control.h"
 #include "playback_events.h"
 #include "sdkconfig.h"
@@ -29,6 +30,7 @@
 #include "tft_art.h"
 #include "tft_gfx.h"
 #include "tft_panel.h"
+#include "tft_spectrum.h"
 #include "tft_touch.h"
 #include "tft_ui.h"
 #ifdef CONFIG_SOIL_SENSOR
@@ -53,9 +55,9 @@ static const char *TAG = "tft";
 #define TFT_SPI_HOST SPI3_HOST
 #endif
 
-#define TASK_STACK 5120
+#define TASK_STACK 6144
 #define TASK_PRIO 2          // below audio, network and the OLED task (3)
-#define POLL_MS 30           // touch polling period
+#define FRAME_MS 40          // animation frame and touch polling period
 #define REFRESH_MS 250       // state re-check period while nothing happens
 #define MUTE_DEBOUNCE_US (350 * 1000)
 
@@ -66,9 +68,16 @@ static const char *TAG = "tft";
 // Event-side state, written by the playback listener under s_mux
 // ---------------------------------------------------------------------------
 
+typedef enum {
+  PLAY_IDLE = 0,
+  PLAY_CONNECTED,
+  PLAY_PLAYING,
+  PLAY_PAUSED,
+} play_t;
+
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static struct {
-  tft_ui_play_t play;
+  play_t play;
   uint32_t position_secs;
   int64_t sync_us; // when position_secs was true; 0 = not advancing
   uint32_t duration_secs;
@@ -80,7 +89,7 @@ static TaskHandle_t s_task;
 // Caller holds s_mux.
 static uint32_t estimated_position_locked(void) {
   uint32_t pos = s_ev.position_secs;
-  if (s_ev.play == TFT_UI_PLAYING && s_ev.sync_us > 0) {
+  if (s_ev.play == PLAY_PLAYING && s_ev.sync_us > 0) {
     pos += (uint32_t)((esp_timer_get_time() - s_ev.sync_us) / 1000000);
     if (s_ev.duration_secs > 0 && pos > s_ev.duration_secs) {
       pos = s_ev.duration_secs;
@@ -104,7 +113,7 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
   taskENTER_CRITICAL(&s_mux);
   switch (event) {
   case PLAYBACK_EVENT_CONNECTED:
-    s_ev.play = TFT_UI_CONNECTED;
+    s_ev.play = PLAY_CONNECTED;
     s_ev.position_secs = 0;
     s_ev.duration_secs = 0;
     s_ev.sync_us = 0;
@@ -112,18 +121,18 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
     break;
   case PLAYBACK_EVENT_PLAYING:
     s_ev.position_secs = estimated_position_locked();
-    s_ev.play = TFT_UI_PLAYING;
+    s_ev.play = PLAY_PLAYING;
     s_ev.sync_us = now;
     break;
   case PLAYBACK_EVENT_PAUSED:
     if (!local_mute) {
       s_ev.position_secs = estimated_position_locked();
       s_ev.sync_us = 0;
-      s_ev.play = TFT_UI_PAUSED;
+      s_ev.play = PLAY_PAUSED;
     }
     break;
   case PLAYBACK_EVENT_DISCONNECTED:
-    s_ev.play = TFT_UI_IDLE;
+    s_ev.play = PLAY_IDLE;
     s_ev.position_secs = 0;
     s_ev.duration_secs = 0;
     s_ev.sync_us = 0;
@@ -148,7 +157,7 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
       // legitimately go back to 0 (same rule as the OLED).
       if (m->position_secs != 0 || track_changed) {
         s_ev.position_secs = m->position_secs;
-        s_ev.sync_us = (s_ev.play == TFT_UI_PLAYING) ? now : 0;
+        s_ev.sync_us = (s_ev.play == PLAY_PLAYING) ? now : 0;
       }
     }
     break;
@@ -269,24 +278,14 @@ static bool check_pins(void) {
 // Task
 // ---------------------------------------------------------------------------
 
-static tft_canvas_t s_base;  // static layer: background, art, text, plant
+static tft_canvas_t s_base;  // static layer: everything that rarely changes
 static tft_canvas_t s_frame; // base + dynamic layer
 static uint16_t *s_fb565;    // what the panel shows, big-endian RGB565
 static uint16_t *s_art;      // decoded cover, TFT_UI_ART_SIZE^2
 static bool s_art_valid;
 static uint32_t s_art_version;
-
-static void split_radio_title(const char *in, char *title, char *artist) {
-  // Stream titles are usually "Artist - Title".
-  const char *sep = strstr(in, " - ");
-  if (sep == NULL) {
-    snprintf(title, TFT_UI_TEXT_MAX, "%s", in);
-    return;
-  }
-  const int alen = (int)(sep - in);
-  snprintf(artist, TFT_UI_TEXT_MAX, "%.*s", alen, in);
-  snprintf(title, TFT_UI_TEXT_MAX, "%s", sep + 3);
-}
+static tft_spectrum_t *s_spectrum;
+static int16_t *s_samples;
 
 static void refresh_art(void) {
   bool available = false;
@@ -318,54 +317,30 @@ static void refresh_art(void) {
   }
 }
 
+// Everything but the audio bands, which animate() fills in.
 static void gather(tft_ui_state_t *s) {
+  const tft_ui_state_t last = *s;
   memset(s, 0, sizeof(*s));
+  memcpy(s->bands, last.bands, sizeof(s->bands));
+  s->pulse = last.pulse;
 
-  const playback_source_t active = playback_events_active_source();
-  switch (active) {
-  case PLAYBACK_SOURCE_NONE:
-    s->source = TFT_UI_SOURCE_NONE;
-    break;
-  case PLAYBACK_SOURCE_AIRPLAY:
-    s->source = TFT_UI_SOURCE_AIRPLAY;
-    break;
-  case PLAYBACK_SOURCE_RADIO:
-    s->source = TFT_UI_SOURCE_RADIO;
-    break;
-  default:
-    s->source = TFT_UI_SOURCE_OTHER;
-    break;
-  }
-
-  playback_metadata_t m;
-  if (playback_events_get_metadata(&m)) {
-    if (active == PLAYBACK_SOURCE_RADIO) {
-      split_radio_title(m.title, s->title, s->artist);
-    } else {
-      snprintf(s->title, sizeof(s->title), "%s", m.title);
-      snprintf(s->artist, sizeof(s->artist), "%s", m.artist);
-    }
-    snprintf(s->album, sizeof(s->album), "%s", m.album);
-  }
-
-  taskENTER_CRITICAL(&s_mux);
-  s->play = s_ev.play;
-  s->position_secs = estimated_position_locked();
-  s->duration_secs = s_ev.duration_secs;
-  taskEXIT_CRITICAL(&s_mux);
-  if (s->source == TFT_UI_SOURCE_NONE) {
-    s->play = TFT_UI_IDLE;
-  }
-  if (s->source == TFT_UI_SOURCE_RADIO) {
-    s->duration_secs = 0; // a stream has no length
-  }
-
-  // Album art only comes from AirPlay.
-  if (s->source == TFT_UI_SOURCE_AIRPLAY) {
+  // Album art and a track length only come from AirPlay.
+  if (playback_events_active_source() == PLAYBACK_SOURCE_AIRPLAY) {
     refresh_art();
     if (s_art_valid) {
       s->art = s_art;
       s->art_version = s_art_version;
+    }
+
+    taskENTER_CRITICAL(&s_mux);
+    const uint32_t position = estimated_position_locked();
+    const uint32_t duration = s_ev.duration_secs;
+    taskEXIT_CRITICAL(&s_mux);
+    if (duration > 0) {
+      s->progress_known = true;
+      s->progress = position >= duration
+                        ? 1000
+                        : (uint16_t)((uint64_t)position * 1000 / duration);
     }
   }
 
@@ -384,17 +359,40 @@ static void gather(tft_ui_state_t *s) {
 #endif
 }
 
+// One visualizer frame from whatever is playing now.
+static void animate(tft_ui_state_t *s) {
+  const bool heard = audio_tap_latest(s_samples, TFT_SPECTRUM_SAMPLES);
+  tft_spectrum_update(s_spectrum, heard ? s_samples : NULL);
+  for (int i = 0; i < TFT_SPECTRUM_BANDS; i++) {
+    s->bands[i] = (uint8_t)(s_spectrum->level[i] * 255.0f);
+  }
+  s->pulse = (uint8_t)(s_spectrum->overall * 255.0f);
+}
+
 static bool static_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
-  return a->source != b->source || a->art != b->art ||
-         a->art_version != b->art_version || a->soil != b->soil ||
-         a->soil_percent != b->soil_percent || strcmp(a->title, b->title) ||
-         strcmp(a->artist, b->artist) || strcmp(a->album, b->album);
+  return a->art != b->art || a->art_version != b->art_version ||
+         a->soil != b->soil || a->soil_percent != b->soil_percent ||
+         a->muted != b->muted || a->mute_available != b->mute_available;
 }
 
 static bool dynamic_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
-  return a->play != b->play || a->position_secs != b->position_secs ||
-         a->duration_secs != b->duration_secs || a->muted != b->muted ||
-         a->mute_available != b->mute_available;
+  return memcmp(a->bands, b->bands, sizeof(a->bands)) || a->pulse != b->pulse ||
+         a->progress != b->progress || a->progress_known != b->progress_known;
+}
+
+// Redraw the whole frame from a state.
+static void compose(const tft_ui_state_t *s) {
+  memcpy(s_frame.px, s_base.px, W * H * 4);
+  tft_ui_render_dynamic(&s_frame, s);
+}
+
+// Redraw only the visualizer.
+static void compose_visualizer(const tft_ui_state_t *s) {
+  for (int y = TFT_UI_VIZ_Y; y < TFT_UI_VIZ_Y + TFT_UI_VIZ_H; y++) {
+    const size_t at = (size_t)y * W + TFT_UI_VIZ_X;
+    memcpy(s_frame.px + at, s_base.px + at, TFT_UI_VIZ_W * 4);
+  }
+  tft_ui_render_dynamic(&s_frame, s);
 }
 
 // Convert the frame and send whatever changed, a strip at a time.
@@ -420,15 +418,38 @@ static void flush(bool full) {
   ESP_LOGD(TAG, "Flushed %d strips", strips);
 }
 
+// Send what changed inside the visualizer's rectangle.
+static void flush_visualizer(void) {
+  const int end = TFT_UI_VIZ_Y + TFT_UI_VIZ_H;
+  for (int y = TFT_UI_VIZ_Y; y < end; y += TFT_PANEL_STRIP_ROWS) {
+    const int y1 =
+        y + TFT_PANEL_STRIP_ROWS < end ? y + TFT_PANEL_STRIP_ROWS : end;
+    int x0, x1;
+    if (tft_gfx_to_rgb565_area(&s_frame, s_fb565, TFT_UI_VIZ_X,
+                               TFT_UI_VIZ_X + TFT_UI_VIZ_W, y, y1, &x0, &x1) &&
+        tft_panel_push(s_fb565, x0, x1, y, y1) != ESP_OK) {
+      ESP_LOGW(TAG, "Panel write failed");
+      break;
+    }
+  }
+  tft_panel_sync();
+}
+
 static bool alloc_buffers(void) {
   const uint32_t caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
   s_base = (tft_canvas_t){heap_caps_malloc(W * H * 4, caps), W, H};
   s_frame = (tft_canvas_t){heap_caps_malloc(W * H * 4, caps), W, H};
   s_fb565 = heap_caps_calloc(W * H, 2, caps);
   s_art = heap_caps_malloc(TFT_UI_ART_SIZE * TFT_UI_ART_SIZE * 2, caps);
-  if (s_base.px && s_frame.px && s_fb565 && s_art) {
+  s_spectrum = heap_caps_malloc(sizeof(*s_spectrum), caps);
+  s_samples =
+      heap_caps_malloc(TFT_SPECTRUM_SAMPLES * sizeof(*s_samples), caps);
+  if (s_base.px && s_frame.px && s_fb565 && s_art && s_spectrum && s_samples) {
+    tft_spectrum_init(s_spectrum);
     return true;
   }
+  heap_caps_free(s_spectrum);
+  heap_caps_free(s_samples);
   heap_caps_free(s_base.px);
   heap_caps_free(s_frame.px);
   heap_caps_free(s_fb565);
@@ -455,21 +476,19 @@ static void tft_task(void *arg) {
   }
 #endif
 
-  tft_ui_state_t cur, next;
+  tft_ui_state_t cur = {0}, next;
   gather(&cur);
   tft_ui_render_static(&s_base, &cur);
-  memcpy(s_frame.px, s_base.px, W * H * 4);
-  tft_ui_render_dynamic(&s_frame, &cur);
+  compose(&cur);
   flush(true);
   tft_panel_backlight(true);
-  ESP_LOGI(TAG, "Now Playing screen up");
+  ESP_LOGI(TAG, "Screen up");
 
   int64_t last_refresh = 0;
   int64_t last_toggle = 0;
   while (true) {
-    const bool woken = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(POLL_MS)) > 0;
+    bool force = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(FRAME_MS)) > 0;
     const int64_t now = esp_timer_get_time();
-    bool force = woken;
 
     int tx, ty;
     if (touch_ok && tft_touch_poll_press(&tx, &ty) && tft_ui_hit_mute(tx, ty)) {
@@ -486,22 +505,21 @@ static void tft_task(void *arg) {
       }
     }
 
-    if (!force && now - last_refresh < REFRESH_MS * 1000) {
-      continue;
+    next = cur;
+    if (force || now - last_refresh >= REFRESH_MS * 1000) {
+      last_refresh = now;
+      gather(&next);
     }
-    last_refresh = now;
+    animate(&next);
 
-    gather(&next);
-    const bool redo_static = static_differs(&cur, &next);
-    if (!redo_static && !dynamic_differs(&cur, &next)) {
-      continue;
-    }
-    if (redo_static) {
+    if (static_differs(&cur, &next)) {
       tft_ui_render_static(&s_base, &next);
+      compose(&next);
+      flush(false);
+    } else if (dynamic_differs(&cur, &next)) {
+      compose_visualizer(&next);
+      flush_visualizer();
     }
-    memcpy(s_frame.px, s_base.px, W * H * 4);
-    tft_ui_render_dynamic(&s_frame, &next);
-    flush(false);
     cur = next;
   }
 
@@ -526,8 +544,8 @@ esp_err_t tft_display_init(void) {
     return ESP_ERR_NO_MEM;
   }
   if (playback_events_register(on_playback_event, NULL) != 0) {
-    // Without transitions the screen still shows track text and art (they are
-    // polled); only the progress interpolation is lost.
+    // Without transitions the cover, visualizer, soil and mute still work (they
+    // are polled); only the progress dot stays put.
     ESP_LOGW(TAG, "No playback listener slot; progress will not advance");
   }
   return ESP_OK;

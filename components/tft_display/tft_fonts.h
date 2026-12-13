@@ -24,7 +24,5 @@ typedef struct {
   uint8_t descent;
 } tft_font_t;
 
-extern const tft_font_t tft_font_title; // Inter SemiBold 18 px
-extern const tft_font_t tft_font_body;  // Inter Regular 15 px
-extern const tft_font_t tft_font_small; // Inter Medium 12 px
-extern const tft_font_t tft_font_large; // Inter SemiBold 28 px, "0-9 % -"
+extern const tft_font_t tft_font_status; // Inter SemiBold 13 px, ASCII
+extern const tft_font_t tft_font_value;  // Inter Bold 18 px, "0-9 % -"

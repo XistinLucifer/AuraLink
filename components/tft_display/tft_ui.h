@@ -4,40 +4,31 @@
 #pragma once
 
 /**
- * The TFT screen: a retro hi-fi dashboard drawn straight onto an ivory
- * background that fills the panel. Album art sits on the left, track text in
- * the middle and a snake plant with its soil moisture gauge on the right; the
- * progress bar and a single local-mute button run underneath the music.
+ * The TFT screen, light mode: "NOW PLAYING" over the album cover on the left,
+ * a circular music visualizer on the right with the local-mute button above
+ * it, and under a divider the snake plant with its status and soil moisture.
  *
- * Rendering is split in two so a progress tick does not redraw everything
- * else: render_static() paints the background, artwork, text and plant;
- * render_dynamic() paints the progress, times and the button on top of a copy
- * of that. Pure drawing code, no ESP-IDF dependencies.
+ * Rendering is split in two so the animation stays cheap: render_static()
+ * paints everything that changes rarely, render_dynamic() paints the moving
+ * parts of the visualizer on top of a copy of that. The moving parts stay
+ * inside the TFT_UI_VIZ rectangle. Pure drawing code, no ESP-IDF dependencies.
  */
 
 #include "tft_gfx.h"
+#include "tft_spectrum.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #define TFT_UI_WIDTH    320
 #define TFT_UI_HEIGHT   240
-#define TFT_UI_ART_SIZE 112
-#define TFT_UI_TEXT_MAX 64
+#define TFT_UI_ART_SIZE 138
 
-typedef enum {
-  TFT_UI_SOURCE_NONE = 0,
-  TFT_UI_SOURCE_AIRPLAY,
-  TFT_UI_SOURCE_RADIO,
-  TFT_UI_SOURCE_OTHER,
-} tft_ui_source_t;
-
-typedef enum {
-  TFT_UI_IDLE = 0,
-  TFT_UI_CONNECTED,
-  TFT_UI_PLAYING,
-  TFT_UI_PAUSED,
-} tft_ui_play_t;
+// The only part of the screen render_dynamic() touches.
+#define TFT_UI_VIZ_X 156
+#define TFT_UI_VIZ_Y 22
+#define TFT_UI_VIZ_W 148
+#define TFT_UI_VIZ_H 149
 
 typedef enum {
   TFT_UI_SOIL_UNAVAILABLE = 0, // no sensor support, or not calibrated yet
@@ -49,24 +40,21 @@ typedef enum {
 
 typedef struct {
   // Static layer
-  tft_ui_source_t source;
-  char title[TFT_UI_TEXT_MAX];
-  char artist[TFT_UI_TEXT_MAX];
-  char album[TFT_UI_TEXT_MAX];
   const uint16_t *art;  // TFT_UI_ART_SIZE^2 native RGB565, or NULL
   uint32_t art_version; // changes when the pixels behind `art` do
   tft_ui_soil_t soil;
   int soil_percent; // shown only for GOOD, LOW and NEEDS_WATER
-
-  // Dynamic layer
-  tft_ui_play_t play;
-  uint32_t position_secs;
-  uint32_t duration_secs;
   bool muted;
   bool mute_available; // the button is live (an AirPlay session is up)
+
+  // Dynamic layer: all zero is the idle visualizer
+  uint8_t bands[TFT_SPECTRUM_BANDS]; // 0..255
+  uint8_t pulse;                     // 0..255, size of the centre dot
+  uint16_t progress;                 // 0..1000 around the ring
+  bool progress_known;
 } tft_ui_state_t;
 
-/** What the plant monitor shows for a soil sensor status. */
+/** What the plant section shows for a soil sensor status. */
 tft_ui_soil_t tft_ui_soil_state(bool calibrated, bool valid, bool needs_water,
                                 int percent, int alert_percent);
 

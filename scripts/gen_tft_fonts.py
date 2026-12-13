@@ -4,11 +4,9 @@
 """Generate the TFT fonts (tft_fonts.c), icons and plant art (tft_icons.c).
 
 The glyphs are rasterised from the Inter typeface (SIL Open Font License 1.1,
-see components/tft_display/fonts/OFL.txt) into 4-bit alpha bitmaps. Only
-Basic Latin, Latin-1 and a handful of typographic punctuation marks used by
-music metadata are kept, which is enough for the Now Playing screen and keeps
-the fonts at a few tens of kilobytes of flash. The large font, used for the
-soil moisture reading, holds only digits, "%" and "-".
+see components/tft_display/fonts/OFL.txt) into 4-bit alpha bitmaps. The screen
+only shows its own labels and the soil moisture reading, so each font holds
+just the characters it needs.
 
 Usage (needs Pillow and the Inter OTF files, e.g. Debian's fonts-inter):
 
@@ -25,22 +23,20 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "components" / "tft_display" / "tft_fonts.c"
 
-# (C symbol, OTF file, pixel size)
+# (C symbol, OTF file, pixel size, characters)
+ASCII = "".join(chr(c) for c in range(0x20, 0x7F))
 FONTS = [
-    ("tft_font_title", "Inter-SemiBold.otf", 18),
-    ("tft_font_body", "Inter-Regular.otf", 15),
-    ("tft_font_small", "Inter-Medium.otf", 12),
-    ("tft_font_large", "Inter-SemiBold.otf", 28),
+    ("tft_font_status", "Inter-SemiBold.otf", 13, ASCII),
+    ("tft_font_value", "Inter-Bold.otf", 18, "%-0123456789"),
 ]
 
-CODEPOINTS = (
-    list(range(0x20, 0x7F))
-    + list(range(0xA0, 0x100))
-    + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026]
-)
-
-# Fonts that need only a few characters (sorted, as the lookup expects).
-SUBSETS = {"tft_font_large": sorted(ord(c) for c in "%-0123456789")}
+# Fixed capitals labels, stored as finished masks so the letter spacing from the
+# design survives at these small sizes: (C symbol, text, size, width in px).
+LABELS = [
+    ("tft_label_now_playing", "NOW PLAYING", 10, 80),
+    ("tft_label_snake_plant", "SNAKE PLANT", 10, 75),
+    ("tft_label_soil_moisture", "SOIL MOISTURE", 9, 74),
+]
 
 
 def render_font(path, size, codepoints):
@@ -83,9 +79,9 @@ def emit(out):
         '#include "tft_fonts.h"',
         "",
     ]
-    for sym, otf, size in FONTS:
+    for sym, otf, size, chars in FONTS:
         ascent, descent, glyphs, bitmap = render_font(
-            args.font_dir / otf, size, SUBSETS.get(sym, CODEPOINTS))
+            args.font_dir / otf, size, sorted({ord(c) for c in chars}))
         lines.append(f"// {otf} @ {size}px: {len(glyphs)} glyphs, "
                      f"{len(bitmap)} bitmap bytes")
         lines.append(f"static const uint8_t {sym}_bitmap[] = {{")
@@ -117,33 +113,35 @@ def emit(out):
 SS = 8  # supersampling factor
 
 
-def _icon(size, draw_fn):
-    img = Image.new("L", (size * SS, size * SS), 0)
+def _icon(width, height, draw_fn):
+    img = Image.new("L", (width * SS, height * SS), 0)
     d = ImageDraw.Draw(img)
     s = lambda v: v * SS  # noqa: E731
     draw_fn(d, s)
-    img = img.resize((size, size), Image.LANCZOS)
-    return size, size, img.tobytes()
+    img = img.resize((width, height), Image.LANCZOS)
+    return width, height, img.tobytes()
 
 
-def _speaker_body(d, s):
-    d.rounded_rectangle([s(3), s(9.5), s(8.5), s(16.5)], radius=s(1.2), fill=255)
-    d.polygon([(s(8), s(9.5)), (s(13.5), s(5)), (s(13.5), s(21)),
-               (s(8), s(16.5))], fill=255)
+def _speaker_outline(d, s):
+    # Box and cone as one closed outline.
+    pts = [(1.0, 4.3), (4.0, 4.3), (8.2, 1.0), (8.2, 13.0), (4.0, 9.7),
+           (1.0, 9.7), (1.0, 4.3), (4.0, 4.3)]
+    d.line([(s(x), s(y)) for x, y in pts], fill=255, width=int(s(1.5)),
+           joint="curve")
 
 
 def icon_speaker(d, s):
-    _speaker_body(d, s)
-    for r in (4.5, 8.5):
-        d.arc([s(13.5 - r), s(13 - r), s(13.5 + r), s(13 + r)], -48, 48,
-              fill=255, width=int(s(1.9)))
+    _speaker_outline(d, s)
+    for r in (2.8, 6.0):
+        d.arc([s(9.3 - r), s(7 - r), s(9.3 + r), s(7 + r)], -52, 52,
+              fill=255, width=int(s(1.5)))
 
 
 def icon_speaker_muted(d, s):
-    _speaker_body(d, s)
-    w = int(s(2.1))
-    d.line([(s(17), s(9.5)), (s(23.5), s(16.5))], fill=255, width=w)
-    d.line([(s(17), s(16.5)), (s(23.5), s(9.5))], fill=255, width=w)
+    _speaker_outline(d, s)
+    w = int(s(1.6))
+    d.line([(s(10.5), s(4.6)), (s(15.3), s(9.4))], fill=255, width=w)
+    d.line([(s(10.5), s(9.4)), (s(15.3), s(4.6))], fill=255, width=w)
 
 
 def icon_note(d, s):
@@ -156,10 +154,26 @@ def icon_note(d, s):
                (s(18.6), s(16.5))], fill=255)
 
 
+def render_label(path, text, size, width):
+    """Rows of ascent height (capitals only), tracked out to `width` px."""
+    font = ImageFont.truetype(str(path), size * SS)
+    natural = font.getlength(text) / SS
+    tracking = (width - natural) / (len(text) - 1)
+    cap = -font.getbbox("H", anchor="ls")[1]
+    height = round(cap / SS) + 2  # a pixel above and below for round letters
+    img = Image.new("L", (width * SS, height * SS), 0)
+    d = ImageDraw.Draw(img)
+    baseline = (height - 1) * SS
+    for i, ch in enumerate(text):
+        x = font.getlength(text[:i]) + i * tracking * SS
+        d.text((x, baseline), ch, font=font, fill=255, anchor="ls")
+    return width, height, img.resize((width, height), Image.BOX).tobytes()
+
+
 ICONS = [
-    ("tft_icon_speaker", 26, icon_speaker),
-    ("tft_icon_speaker_muted", 26, icon_speaker_muted),
-    ("tft_icon_note", 48, icon_note),
+    ("tft_icon_speaker", 16, 14, icon_speaker),
+    ("tft_icon_speaker_muted", 16, 14, icon_speaker_muted),
+    ("tft_icon_note", 48, 48, icon_note),
 ]
 
 
@@ -173,8 +187,12 @@ def emit_icons(out):
         '#include "tft_icons.h"',
         "",
     ]
-    for sym, size, fn in ICONS:
-        w, h, px = _icon(size, fn)
+    masks = [(sym, _icon(width, height, fn))
+             for sym, width, height, fn in ICONS]
+    masks += [(sym, render_label(args.font_dir / "Inter-Bold.otf", text, size,
+                                 width))
+              for sym, text, size, width in LABELS]
+    for sym, (w, h, px) in masks:
         nib = [(v + 8) // 17 for v in px]
         if len(nib) % 2:
             nib.append(0)
@@ -189,10 +207,17 @@ def emit_icons(out):
 
 
 # ---------------------------------------------------------------------------
-# Snake plant: an original illustration, stored as RGB565 plus 4-bit alpha.
+# Snake plant: drawn in the coordinates of the design mockup, where it covers
+# x 131..358, y 1244..1528, then scaled down. RGB565 plus 4-bit alpha.
 # ---------------------------------------------------------------------------
 
-PLANT_W, PLANT_H = 52, 60
+PLANT_W, PLANT_H = 36, 45
+PLANT_X0, PLANT_Y0 = 129, 1244
+PLANT_SCALE = PLANT_W / 232.0  # image pixels per mockup unit
+
+
+def _p(x, y):
+    return ((x - PLANT_X0) * PLANT_SCALE * SS, (y - PLANT_Y0) * PLANT_SCALE * SS)
 
 
 def _bezier(p0, p1, p2, n=24):
@@ -200,66 +225,63 @@ def _bezier(p0, p1, p2, n=24):
                   for i in range(2)) for t in (k / n for k in range(n + 1))]
 
 
-def _leaf(img, base, mid, tip, width):
-    """A sword leaf along a curve: lime margin, green blade, dark bands."""
+def _leaf(img, base, mid, tip, width, body, stripe):
+    """A pointed blade along a curve, with a light stripe and cross bands."""
     spine = _bezier(base, mid, tip)
     n = len(spine) - 1
 
-    def outline(scale, tip_cut):
+    def outline(scale, shift):
         left, right = [], []
-        for k in range(n + 1 - tip_cut):
+        for k, (x, y) in enumerate(spine):
             t = k / n
-            x, y = spine[k]
             ax, ay = spine[max(k - 1, 0)]
             bx, by = spine[min(k + 1, n)]
             length = ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5
             nx, ny = -(by - ay) / length, (bx - ax) / length
-            half = width * scale * (0.62 + 1.5 * t - 2.1 * t * t)
-            half = max(half, 0.0) / 2
-            left.append(((x + nx * half) * SS, (y + ny * half) * SS))
-            right.append(((x - nx * half) * SS, (y - ny * half) * SS))
+            half = width * scale * max(0.0, 0.7 + 1.2 * t - 1.9 * t * t) / 2
+            x, y = x + nx * shift * (1 - t), y + ny * shift * (1 - t)
+            left.append(_p(x + nx * half, y + ny * half))
+            right.append(_p(x - nx * half, y - ny * half))
         return left + right[::-1]
 
-    d = ImageDraw.Draw(img)
-    d.polygon(outline(1.0, 0), fill=(176, 196, 56, 255))
-    blade = Image.new("L", img.size, 0)
-    ImageDraw.Draw(blade).polygon(outline(0.62, 2), fill=255)
-    fill = Image.new("RGBA", img.size, (56, 112, 44, 255))
-    fd = ImageDraw.Draw(fill)
-    top, bottom = min(p[1] for p in spine), max(p[1] for p in spine)
-    y = top + 5
-    while y < bottom:
-        fd.line([(0, (y + 1.5) * SS), (img.width, (y - 1.5) * SS)],
-                fill=(30, 76, 36, 255), width=int(2.2 * SS))
-        y += 6.5
-    img.paste(fill, (0, 0), blade)
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).polygon(outline(1.0, 0), fill=255)
+    fill = Image.new("RGBA", img.size, body)
+    d = ImageDraw.Draw(fill)
+    for k in (8, 15):
+        x, y = spine[k]
+        d.line([_p(x - width, y - 16), _p(x + width, y + 8)],
+               fill=(125, 174, 106, 255), width=int(17 * PLANT_SCALE * SS))
+    d.polygon(outline(0.26, width * 0.18), fill=stripe)
+    img.paste(fill, (0, 0), mask)
 
 
 def render_plant():
     img = Image.new("RGBA", (PLANT_W * SS, PLANT_H * SS), (0, 0, 0, 0))
-    # Leaves, back to front: (base, control, tip, width)
-    for leaf in [((22, 45), (13, 30), (8, 14), 9.0),
-                 ((31, 45), (39, 30), (45, 15), 9.0),
-                 ((25, 45), (20, 24), (19, 2), 10.5),
-                 ((29, 45), (33, 26), (34, 7), 10.0),
-                 ((23, 46), (18, 36), (13, 28), 8.0),
-                 ((29, 46), (31, 34), (27, 17), 10.0)]:
-        _leaf(img, *leaf)
+    dark, mid, light = (56, 122, 78, 255), (78, 146, 90, 255), (104, 164, 100, 255)
+    pale = (194, 214, 130, 255)
+    # Back to front: base, control, tip, width.
+    _leaf(img, (250, 1440), (232, 1340), (248, 1244), 46, dark, pale)
+    _leaf(img, (232, 1440), (150, 1390), (132, 1294), 46, mid, pale)
+    _leaf(img, (282, 1440), (350, 1380), (358, 1275), 50, mid, pale)
+    _leaf(img, (240, 1440), (196, 1350), (190, 1262), 52, light, pale)
+    _leaf(img, (266, 1440), (268, 1350), (301, 1295), 46, light, pale)
     d = ImageDraw.Draw(img)
-    s = lambda pts: [(x * SS, y * SS) for x, y in pts]  # noqa: E731
-    # Pot: warm grey edge around an off-white body so it reads on ivory.
-    body = [(11, 43), (41, 43), (39, 54), (35, 59), (17, 59), (13, 54)]
-    d.polygon(s(body), fill=(168, 156, 136, 255))
-    d.polygon(s([(12.2, 44), (39.8, 44), (38, 53.4), (34.5, 57.8),
-                 (17.5, 57.8), (14, 53.4)]), fill=(236, 228, 212, 255))
-    d.polygon(s([(14, 45), (22, 45), (22, 57), (18, 57), (15, 53)]),
-              fill=(252, 248, 236, 255))
-    d.ellipse([11 * SS, 40.5 * SS, 41 * SS, 46 * SS], fill=(168, 156, 136, 255))
-    d.ellipse([12.5 * SS, 41.5 * SS, 39.5 * SS, 45 * SS], fill=(88, 60, 40, 255))
-    # Leaf bases come out of the soil, in front of the back rim.
-    for leaf in [((23, 44), (20, 38), (17, 33), 5.0),
-                 ((28, 44), (30, 36), (29, 29), 7.0)]:
-        _leaf(img, *leaf)
+    radius = lambda r: r * PLANT_SCALE * SS  # noqa: E731
+    terracotta = (199, 125, 96, 255)
+    d.rounded_rectangle([_p(175, 1440), _p(321, 1528)], radius=radius(22),
+                        fill=terracotta)
+    d.polygon([_p(175, 1450), _p(198, 1528), _p(172, 1528), _p(170, 1450)],
+              fill=(0, 0, 0, 0))
+    d.polygon([_p(321, 1450), _p(298, 1528), _p(324, 1528), _p(327, 1450)],
+              fill=(0, 0, 0, 0))
+    d.polygon([_p(180, 1457), _p(212, 1457), _p(225, 1525), _p(194, 1522)],
+              fill=(228, 153, 108, 255))
+    d.rectangle([_p(176, 1455), _p(320, 1466)], fill=(166, 88, 66, 255))
+    d.rounded_rectangle([_p(157, 1424), _p(339, 1457)], radius=radius(12),
+                        fill=(226, 143, 100, 255))
+    d.rounded_rectangle([_p(161, 1426), _p(335, 1438)], radius=radius(6),
+                        fill=(238, 176, 132, 255))
     return img.resize((PLANT_W, PLANT_H), Image.LANCZOS)
 
 
