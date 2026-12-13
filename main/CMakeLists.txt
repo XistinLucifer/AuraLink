@@ -57,9 +57,7 @@ if(CONFIG_SOIL_SENSOR)
 endif()
 
 # PCM copy for the TFT visualizer.
-if(CONFIG_TFT_DISPLAY_ENABLED)
-    list(APPEND SRC_FILES "audio/audio_tap.c")
-endif()
+list(APPEND SRC_FILES "audio/audio_tap.c")
 
 # The N16R8 product uses the PCM5102A over I2S.
 list(APPEND SRC_FILES

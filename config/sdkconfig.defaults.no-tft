@@ -1,2 +1,0 @@
-# Build without the TFT (CI verifies the firmware still builds this way).
-CONFIG_TFT_DISPLAY_ENABLED=n
