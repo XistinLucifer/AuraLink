@@ -9,7 +9,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
     REQUIRES esp_lcd esp_driver_spi
     PRIV_REQUIRES esp_driver_gpio esp_timer esp_rom esp_hw_support heap
-                  display esp_netif
+                  display esp_netif esp_wifi
 )
 
 if(CONFIG_TFT_DISPLAY_ENABLED)
