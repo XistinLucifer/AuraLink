@@ -65,6 +65,12 @@ void display_notify_volume_db(float volume_db);
 void display_notify_homekit(display_homekit_event_t event,
                             const char *setup_code);
 
+/**
+ * True while the OLED is resting: showing the standby animation, or switched
+ * off after it. The TFT puts its clock up at that moment.
+ */
+bool display_is_standby(void);
+
 #else
 
 static inline void display_set_status_ops(const display_status_ops_t *ops) {
@@ -80,6 +86,9 @@ static inline void display_notify_homekit(display_homekit_event_t event,
                                           const char *setup_code) {
   (void)event;
   (void)setup_code;
+}
+static inline bool display_is_standby(void) {
+  return false;
 }
 
 #endif

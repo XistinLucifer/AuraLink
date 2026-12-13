@@ -9,6 +9,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
     REQUIRES esp_lcd esp_driver_spi
     PRIV_REQUIRES esp_driver_gpio esp_timer esp_rom esp_hw_support heap
+                  display esp_netif
 )
 
 if(CONFIG_TFT_DISPLAY_ENABLED)
@@ -20,10 +21,12 @@ if(CONFIG_TFT_DISPLAY_ENABLED)
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_ui.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_gfx.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_spectrum.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tft_clock.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_fonts.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/tft_icons.c")
     target_include_directories(${COMPONENT_LIB} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${PROJECT_DIR}/main"
-        "${PROJECT_DIR}/main/audio")
+        "${PROJECT_DIR}/main/audio"
+        "${PROJECT_DIR}/main/network")
 endif()

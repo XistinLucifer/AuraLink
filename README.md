@@ -97,6 +97,10 @@ An additional 240×320 SPI TFT sits beside the OLED, which is unchanged and stil
 
 The touchscreen has exactly one control, a **local mute** button above the visualizer. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers, and internet radio, show a placeholder.
 
+**Flip clock.** At the moment the OLED starts its standby animation (2 minutes with nothing happening by default), the TFT changes to a flip clock with the date. The TFT stays on: it keeps showing the clock after the OLED panel powers off, and while radio plays or other things wake the OLED. It returns to the screen above only when AirPlay is heard again (music you muted on the TFT counts, so the mute button stays reachable). Because it follows the OLED, the clock does not appear while the OLED never rests, such as with Wi-Fi down or a sender connected that has not played anything.
+
+The time comes from `pool.ntp.org`, so the cards show dashes until the first sync. It is 12-hour at UTC+6 by default; change `CONFIG_TFT_CLOCK_UTC_OFFSET_MINUTES` and `CONFIG_TFT_CLOCK_24_HOUR` under *TFT Display* (daylight saving is not applied).
+
 Build option: `CONFIG_TFT_DISPLAY_ENABLED` (on in the standard profile; set it to `n`, or add `config/sdkconfig.defaults.no-tft`, to build without any TFT code). All pins below are Kconfig options under *TFT Display*.
 
 The table follows the physical order of the module's 14-pin header, first pin at the top when the header is on the left and the board is viewed from the back, so it can be used on a breadboard where the labels are hidden:

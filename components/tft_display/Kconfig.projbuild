@@ -7,7 +7,9 @@ menu "TFT Display (ILI9341 + XPT2046 touch)"
             An additional 240x320 ILI9341 SPI display with an XPT2046
             resistive touch panel. It shows the album cover, a music visualizer
             and the plant's soil moisture, and has one control, a local mute
-            button. The SSD1306 OLED is unaffected. Needs PSRAM. Disable to build without any TFT code.
+            button. While the OLED is in standby it shows a flip clock instead.
+            The SSD1306 OLED is unaffected. Needs PSRAM. Disable to build
+            without any TFT code.
 
     if TFT_DISPLAY_ENABLED
 
@@ -55,6 +57,19 @@ menu "TFT Display (ILI9341 + XPT2046 touch)"
                     module's backlight transistor input; do not power the
                     backlight directly from a GPIO on modules without one.
         endmenu
+
+        config TFT_CLOCK_UTC_OFFSET_MINUTES
+            int "Clock time zone (minutes ahead of UTC)"
+            range -720 840
+            default 360
+            help
+                Offset of the flip clock from UTC. 360 is UTC+6 (Bangladesh).
+                The time is fetched from pool.ntp.org; daylight saving is not
+                applied.
+
+        config TFT_CLOCK_24_HOUR
+            bool "24-hour flip clock (default is 12-hour with AM/PM)"
+            default n
 
         config TFT_ROTATION_LANDSCAPE_INVERTED
             bool "Rotate the screen 180 degrees"
