@@ -28,8 +28,8 @@
 
 #define VIZ_CX      230
 #define VIZ_CY      96
-#define INNER_R     53.5f
-#define OUTER_REACH 7.0f // furthest the music pushes the outer ring
+#define OUTER_REACH 12.0f // furthest the music pushes the outer ring
+#define REACT_CURVE 0.7f // <1 lifts quiet bands so the ring moves at any volume
 #define RING_POINTS 96
 
 #define DIVIDER_Y 178
@@ -51,7 +51,6 @@
 
 #define IVORY     COLOR(0xf5, 0xf3, 0xe9) // main background
 #define CREAM     COLOR(0xea, 0xeb, 0xdd) // secondary background
-#define DISC      COLOR(0xee, 0xee, 0xe2) // visualizer interior
 #define FOREST    COLOR(0x18, 0x3b, 0x32) // primary text
 #define MUTED     COLOR(0x71, 0x87, 0x7b) // secondary text
 #define GREEN     COLOR(0x70, 0xb9, 0x8b) // primary accent
@@ -181,13 +180,6 @@ void tft_ui_render_static(tft_canvas_t *c, const tft_ui_state_t *s) {
   tft_gfx_fill(c, IVORY);
   label_at(c, LEFT, HEADING_BASE, &tft_label_now_playing, FOREST);
   draw_artwork(c, s);
-
-  const float inner = INNER_R;
-  const float radius[4] = {inner, inner, inner, inner};
-  const uint32_t color[4] = {INNER, INNER, INNER, INNER};
-  tft_gfx_disc(c, VIZ_CX, VIZ_CY, inner, DISC);
-  tft_gfx_ring(c, VIZ_CX, VIZ_CY, radius, color, 4, 1.3f);
-
   draw_mute(c, s);
   tft_gfx_fill_rect(c, LEFT, DIVIDER_Y, RIGHT - LEFT, 1, INNER, 150);
   draw_plant(c, s);
@@ -224,7 +216,7 @@ void tft_ui_render_dynamic(tft_canvas_t *c, const tft_ui_state_t *s) {
   for (int i = 0; i < RING_POINTS; i++) {
     const float turn = (float)i / RING_POINTS;
     float e = around(energy, TFT_SPECTRUM_BANDS, turn * TFT_SPECTRUM_BANDS);
-    e = fminf(fmaxf(e, 0.0f), 1.0f);
+    e = powf(fminf(fmaxf(e, 0.0f), 1.0f), REACT_CURVE);
     radius[i] = around(k_shape, 16, turn * 16) + e * OUTER_REACH;
     color[i] = mix(OUTER, HIGHLIGHT, e);
   }
@@ -234,14 +226,4 @@ void tft_ui_render_dynamic(tft_canvas_t *c, const tft_ui_state_t *s) {
   const float pulse = s->pulse / 255.0f;
   tft_gfx_disc(c, VIZ_CX, VIZ_CY, 6.5f + 7.0f * pulse, MINT);
   tft_gfx_disc(c, VIZ_CX, VIZ_CY, 3.5f + 4.0f * pulse, GREEN);
-
-  // Track progress travels round the inner ring from 12 o'clock. With no known
-  // length (idle, radio) a quiet marker rests at the top.
-  const float angle =
-      (s->progress_known ? s->progress / 1000.0f : 0.0f) * 6.2831853f -
-      1.5707963f;
-  const float x = VIZ_CX + INNER_R * cosf(angle);
-  const float y = VIZ_CY + INNER_R * sinf(angle);
-  tft_gfx_disc(c, x, y, 4.8f, IVORY);
-  tft_gfx_disc(c, x, y, 3.5f, s->progress_known ? GREEN : INNER);
 }

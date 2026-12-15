@@ -6,8 +6,6 @@
  *
  * Data comes from the existing shared state, not a pipeline of its own:
  *  - the cover from album_art_copy(), decoded only when its version changes,
- *  - track progress from a playback_events listener (the same rules the OLED
- *    uses for AirPlay's spurious position=0 updates),
  *  - the visualizer from audio_tap_latest(), the PCM the playback task is
  *    sending out, analysed here with a small FFT,
  *  - mute from playback_control_is_muted(),
@@ -17,7 +15,8 @@
  * While the OLED is in standby (display_is_standby()) the screen is taken over
  * by the flip clock, until AirPlay is heard again.
  *
- * The listener only records and wakes the task. The task owns the SPI bus
+ * The playback_events listener only wakes the task, so cover and mute changes
+ * show up at once. The task owns the SPI bus
  * (panel and touch never run concurrently), renders into PSRAM canvases and
  * sends only what differs from what the panel already shows. While the
  * visualizer moves, only its rectangle is redrawn.
@@ -82,105 +81,18 @@ static const char *TAG = "tft";
 #define H TFT_UI_HEIGHT
 
 // ---------------------------------------------------------------------------
-// Event-side state, written by the playback listener under s_mux
+// Playback listener: a wake-up, nothing more
 // ---------------------------------------------------------------------------
 
-typedef enum {
-  PLAY_IDLE = 0,
-  PLAY_CONNECTED,
-  PLAY_PLAYING,
-  PLAY_PAUSED,
-} play_t;
-
-static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-static struct {
-  play_t play;
-  uint32_t position_secs;
-  int64_t sync_us; // when position_secs was true; 0 = not advancing
-  uint32_t duration_secs;
-  char title[METADATA_STRING_MAX]; // last title, to detect track changes
-} s_ev;
-
 static TaskHandle_t s_task;
-
-// Caller holds s_mux.
-static uint32_t estimated_position_locked(void) {
-  uint32_t pos = s_ev.position_secs;
-  if (s_ev.play == PLAY_PLAYING && s_ev.sync_us > 0) {
-    pos += (uint32_t)((esp_timer_get_time() - s_ev.sync_us) / 1000000);
-    if (s_ev.duration_secs > 0 && pos > s_ev.duration_secs) {
-      pos = s_ev.duration_secs;
-    }
-  }
-  return pos;
-}
 
 static void on_playback_event(playback_source_t source, playback_event_t event,
                               const playback_event_data_t *data,
                               void *user_data) {
+  (void)source;
+  (void)event;
+  (void)data;
   (void)user_data;
-  // Local mute reuses the AirPlay pause fallback, which reports PAUSED, but
-  // the stream (and its position) keeps running underneath. Read before the
-  // critical section: it is a plain flag.
-  const bool local_mute = event == PLAYBACK_EVENT_PAUSED &&
-                          source == PLAYBACK_SOURCE_AIRPLAY &&
-                          playback_control_is_muted();
-  const int64_t now = esp_timer_get_time();
-
-  taskENTER_CRITICAL(&s_mux);
-  switch (event) {
-  case PLAYBACK_EVENT_CONNECTED:
-    s_ev.play = PLAY_CONNECTED;
-    s_ev.position_secs = 0;
-    s_ev.duration_secs = 0;
-    s_ev.sync_us = 0;
-    s_ev.title[0] = '\0';
-    break;
-  case PLAYBACK_EVENT_PLAYING:
-    s_ev.position_secs = estimated_position_locked();
-    s_ev.play = PLAY_PLAYING;
-    s_ev.sync_us = now;
-    break;
-  case PLAYBACK_EVENT_PAUSED:
-    if (!local_mute) {
-      s_ev.position_secs = estimated_position_locked();
-      s_ev.sync_us = 0;
-      s_ev.play = PLAY_PAUSED;
-    }
-    break;
-  case PLAYBACK_EVENT_DISCONNECTED:
-    s_ev.play = PLAY_IDLE;
-    s_ev.position_secs = 0;
-    s_ev.duration_secs = 0;
-    s_ev.sync_us = 0;
-    s_ev.title[0] = '\0';
-    break;
-  case PLAYBACK_EVENT_METADATA:
-    if (data) {
-      const playback_metadata_t *m = &data->metadata;
-      const bool track_changed =
-          m->title[0] && strncmp(s_ev.title, m->title, METADATA_STRING_MAX);
-      if (m->title[0]) {
-        memcpy(s_ev.title, m->title, METADATA_STRING_MAX);
-        s_ev.title[METADATA_STRING_MAX - 1] = '\0';
-      }
-      if (track_changed) {
-        s_ev.duration_secs = 0;
-      }
-      if (m->duration_secs) {
-        s_ev.duration_secs = m->duration_secs;
-      }
-      // AirPlay sometimes reports position 0 mid-song; only a new track may
-      // legitimately go back to 0 (same rule as the OLED).
-      if (m->position_secs != 0 || track_changed) {
-        s_ev.position_secs = m->position_secs;
-        s_ev.sync_us = (s_ev.play == PLAY_PLAYING) ? now : 0;
-      }
-    }
-    break;
-  }
-  taskEXIT_CRITICAL(&s_mux);
-
   TaskHandle_t task = s_task;
   if (task) {
     xTaskNotifyGive(task);
@@ -341,23 +253,12 @@ static void gather(tft_ui_state_t *s) {
   memcpy(s->bands, last.bands, sizeof(s->bands));
   s->pulse = last.pulse;
 
-  // Album art and a track length only come from AirPlay.
+  // Album art only comes from AirPlay.
   if (playback_events_active_source() == PLAYBACK_SOURCE_AIRPLAY) {
     refresh_art();
     if (s_art_valid) {
       s->art = s_art;
       s->art_version = s_art_version;
-    }
-
-    taskENTER_CRITICAL(&s_mux);
-    const uint32_t position = estimated_position_locked();
-    const uint32_t duration = s_ev.duration_secs;
-    taskEXIT_CRITICAL(&s_mux);
-    if (duration > 0) {
-      s->progress_known = true;
-      s->progress = position >= duration
-                        ? 1000
-                        : (uint16_t)((uint64_t)position * 1000 / duration);
     }
   }
 
@@ -393,8 +294,7 @@ static bool static_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
 }
 
 static bool dynamic_differs(const tft_ui_state_t *a, const tft_ui_state_t *b) {
-  return memcmp(a->bands, b->bands, sizeof(a->bands)) || a->pulse != b->pulse ||
-         a->progress != b->progress || a->progress_known != b->progress_known;
+  return memcmp(a->bands, b->bands, sizeof(a->bands)) || a->pulse != b->pulse;
 }
 
 // Redraw the whole frame from a state.
@@ -655,8 +555,8 @@ esp_err_t tft_display_init(void) {
   }
   if (playback_events_register(on_playback_event, NULL) != 0) {
     // Without transitions the cover, visualizer, soil and mute still work (they
-    // are polled); only the progress dot stays put.
-    ESP_LOGW(TAG, "No playback listener slot; progress will not advance");
+    // are polled); they just update up to REFRESH_MS later.
+    ESP_LOGW(TAG, "No playback listener slot; changes show up on the next poll");
   }
   return ESP_OK;
 }

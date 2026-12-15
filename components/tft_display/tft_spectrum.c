@@ -9,12 +9,12 @@
 #define N     TFT_SPECTRUM_SAMPLES
 #define BANDS TFT_SPECTRUM_BANDS
 
-#define RANGE_DB   36.0f    // span between an empty and a full band
+#define RANGE_DB   32.0f    // span between an empty and a full band
 #define FLOOR_DB   (-30.0f) // quietest level the auto-range will treat as full
 #define GATE_DB    (-66.0f) // below this a band is silent
 #define RELEASE_DB 0.3f     // how fast the reference falls, per frame
-#define ATTACK     0.6f
-#define DECAY      0.18f
+#define ATTACK     0.8f
+#define DECAY      0.22f
 
 // First FFT bin of each band; at 44.1 kHz a bin is 86 Hz, so 86 Hz..12 kHz.
 static const uint16_t k_edge[BANDS + 1] = {1,  2,  3,  4,  6,  9,  13,

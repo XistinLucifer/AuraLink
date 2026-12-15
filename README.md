@@ -92,7 +92,7 @@ The OLED's default I²C address is `0x3C`. **The PCM5102A module's SCK / MCLK pa
 A 240×320 SPI TFT sits beside the OLED, which is unchanged and still shows the track text and times. In landscape, on a light ivory background:
 
 - **NOW PLAYING** and the album cover on the left.
-- A circular **visualizer** on the right. The outer ring and centre dot follow a frequency analysis of the audio actually being played (AirPlay or radio), and a dot travels round the inner ring with the AirPlay track's progress. It keeps moving while muted, because the music is still streaming.
+- A circular **visualizer** on the right. The outer ring and centre dot follow a frequency analysis of the audio actually being played (AirPlay or radio). It keeps moving while muted, because the music is still streaming.
 - Under a divider, the **snake plant**: its status (**Good**, **Low** within 10 points above the watering level, or **Needs Water**), the calibrated soil moisture percentage and a bar. It shows **Sensor Offline** if a calibrated probe gives no plausible reading and **Not Available** until it is calibrated (see [Plant soil moisture](#plant-soil-moisture)). The reading refreshes at the sensor's interval (10 minutes by default).
 
 The touchscreen has exactly one control, a **local mute** button above the visualizer. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers, and internet radio, show a placeholder.

@@ -5,8 +5,10 @@
 
 /**
  * The TFT screen, light mode: "NOW PLAYING" over the album cover on the left,
- * a circular music visualizer on the right with the local-mute button above
- * it, and under a divider the snake plant with its status and soil moisture.
+ * a circular music visualizer on the right (a swinging outer ring and a centre
+ * dot, no track progress: the OLED shows that) with the local-mute button
+ * above it, and under a divider the snake plant with its status and soil
+ * moisture.
  *
  * Rendering is split in two so the animation stays cheap: render_static()
  * paints everything that changes rarely, render_dynamic() paints the moving
@@ -25,10 +27,13 @@
 #define TFT_UI_ART_SIZE 138
 
 // The only part of the screen render_dynamic() touches.
-#define TFT_UI_VIZ_X 156
-#define TFT_UI_VIZ_Y 22
-#define TFT_UI_VIZ_W 148
-#define TFT_UI_VIZ_H 149
+// Centred on the visualizer (230, 96), 78 px each way: room for the ring's
+// resting shape plus its full reach, clear of the cover (ends at x=150) and
+// the divider (y=178).
+#define TFT_UI_VIZ_X 152
+#define TFT_UI_VIZ_Y 18
+#define TFT_UI_VIZ_W 156
+#define TFT_UI_VIZ_H 156
 
 typedef enum {
   TFT_UI_SOIL_UNAVAILABLE = 0, // no sensor support, or not calibrated yet
@@ -50,8 +55,6 @@ typedef struct {
   // Dynamic layer: all zero is the idle visualizer
   uint8_t bands[TFT_SPECTRUM_BANDS]; // 0..255
   uint8_t pulse;                     // 0..255, size of the centre dot
-  uint16_t progress;                 // 0..1000 around the ring
-  bool progress_known;
 } tft_ui_state_t;
 
 /** What the plant section shows for a soil sensor status. */

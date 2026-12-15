@@ -316,13 +316,16 @@ int main(int argc, char **argv) {
   s.soil_percent = 42;
   render(&s, &base, &frame, out);
   write_ppm(dir, "idle", out);
+  // No inner circle: where its ring and disc used to be is plain background.
+  CHECK(base.px[96 * W + 230 + 53] == base.px[50 * W + 230] &&
+            base.px[96 * W + 230 - 53] == base.px[50 * W + 230] &&
+            base.px[(96 - 53) * W + 230] == base.px[50 * W + 230],
+        "an inner circle is still drawn");
   check_dynamic_stays_inside(&s, &base, &frame, "idle");
 
   s.art = art;
   s.art_version = 1;
   s.mute_available = true;
-  s.progress_known = true;
-  s.progress = 412;
   static const uint8_t music[TFT_SPECTRUM_BANDS] = {
       240, 200, 120, 90, 160, 70, 130, 50, 100, 180, 60, 40};
   memcpy(s.bands, music, sizeof(music));
@@ -335,16 +338,23 @@ int main(int argc, char **argv) {
   CHECK(!tft_gfx_to_rgb565(&frame, out, 0, H, &a, &b),
         "unchanged frame reported dirty");
 
-  // Loudest possible frame, at every quarter of the track.
+  // Loudest possible frame: the ring swings well past its resting shape (rest
+  // radius is at most ~64 px) and still stays inside the redraw rectangle.
   memset(s.bands, 255, sizeof(s.bands));
   s.pulse = 255;
-  for (int p = 0; p <= 1000; p += 250) {
-    s.progress = (uint16_t)p;
-    memcpy(frame.px, base.px, sizeof(uint32_t) * W * H);
-    tft_ui_render_dynamic(&frame, &s);
-    check_dynamic_stays_inside(&s, &base, &frame, "loud");
-  }
   render(&s, &base, &frame, out);
+  check_dynamic_stays_inside(&s, &base, &frame, "loud");
+  int far = 0;
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      const int dx = x - 230, dy = y - 96;
+      if (dx * dx + dy * dy > 70 * 70 &&
+          base.px[y * W + x] != frame.px[y * W + x]) {
+        far++;
+      }
+    }
+  }
+  CHECK(far > 100, "loud ring barely moves: %d pixels past 70 px", far);
   write_ppm(dir, "loud", out);
 
   memset(s.bands, 0, sizeof(s.bands));
