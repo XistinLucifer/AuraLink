@@ -94,10 +94,14 @@ menu "TFT Display (ILI9341 + XPT2046 touch)"
             default y
         config TFT_TOUCH_INVERT_X
             bool "Invert touch X"
-            default n
+            default y
+            help
+                The current 2.8-inch landscape mounting reports touch
+                coordinates reversed from the rendered panel on both axes.
+                Keep this enabled unless using a differently oriented panel.
         config TFT_TOUCH_INVERT_Y
             bool "Invert touch Y"
-            default n
+            default y
         config TFT_TOUCH_RAW_X_MIN
             int "Raw reading at the left screen edge"
             default 300

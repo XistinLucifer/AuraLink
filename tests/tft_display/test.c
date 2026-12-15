@@ -409,7 +409,8 @@ int main(int argc, char **argv) {
 
   // Touch target.
   CHECK(tft_ui_hit_mute(294, 29), "button centre not hit");
-  CHECK(tft_ui_hit_mute(319, 0), "screen corner not hit");
+  CHECK(tft_ui_hit_mute(319, 0), "top-right screen corner not hit");
+  CHECK(!tft_ui_hit_mute(0, H - 1), "bottom-left screen corner hit mute");
   CHECK(tft_ui_hit_mute(270, 52), "button edge not hit");
   CHECK(!tft_ui_hit_mute(230, 96), "visualizer hit");
   CHECK(!tft_ui_hit_mute(81, 95), "cover hit");
