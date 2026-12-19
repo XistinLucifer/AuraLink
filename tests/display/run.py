@@ -68,16 +68,31 @@ with tempfile.TemporaryDirectory(prefix="display-tests-") as temporary:
     sim = simbuild.build(temporary)
     SCENARIOS = {
         "idle": [(0, "BOOT"), (2880, "IDLE"), (122880, "STANDBY"), (242880, "OFF")],
-        "airplay": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "PLAYBACK"),
-                    (20000, "VOLUME"), (23000, "PLAYBACK"), (30000, "VOLUME"), (32000, "PLAYBACK")],
-        "playing_long": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "PLAYBACK"),
-                         (20000, "VOLUME"), (23000, "PLAYBACK"), (30000, "VOLUME"), (32000, "PLAYBACK")],
+        # After the connected animation the panel rests on standby; the track
+        # screen comes up when the track info arrives (17000), not before.
+        "airplay": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY"),
+                    (17000, "PLAYBACK"), (20000, "VOLUME"), (23000, "PLAYBACK"),
+                    (30000, "VOLUME"), (32000, "PLAYBACK")],
+        "playing_long": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY"),
+                         (17000, "PLAYBACK"), (20000, "VOLUME"), (23000, "PLAYBACK"),
+                         (30000, "VOLUME"), (32000, "PLAYBACK")],
+        # Connected with nothing playing: standby, then panel off like any idle panel.
+        "connected_idle": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY"),
+                           (253250, "OFF"), (300000, "STANDBY"), (305000, "PLAYBACK")],
+        "meta_late": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY"),
+                      (100000, "PLAYBACK")],
+        "no_meta": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY")],
+        # Radio, then AirPlay takes the speaker: the station's screen goes at once
+        # and the AirPlay track screen follows its info (checked below to use the
+        # AirPlay layout, with a progress bar, not the radio's LIVE one).
+        "radio_to_airplay": [(0, "BOOT"), (2880, "IDLE"), (10000, "RADIO"), (15000, "PLAYBACK"),
+                             (32000, "STANDBY"), (36000, "PLAYBACK")],
         "wifi": [(0, "BOOT"), (2880, "IDLE"), (13000, "NO_WIFI"), (20000, "IDLE")],
         "setup": [(0, "BOOT"), (2880, "IDLE"), (10000, "SETUP")],
         "homekit": [(0, "BOOT"), (2880, "IDLE"), (10000, "HK_CODE"), (15000, "IDLE"),
                     (20000, "HK_CODE"), (25000, "CONNECT"), (28250, "IDLE")],
         "radio": [(0, "BOOT"), (2880, "IDLE"), (10000, "RADIO"), (15000, "PLAYBACK"), (60000, "IDLE")],
-        "paused": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "PLAYBACK"),
+        "paused": [(0, "BOOT"), (2880, "IDLE"), (10000, "CONNECT"), (13250, "STANDBY"), (17000, "PLAYBACK"),
                    (140000, "STANDBY"), (260000, "OFF")],
         "wake": [(0, "BOOT"), (2880, "IDLE"), (122880, "STANDBY"), (242880, "OFF"),
                  (300000, "HK_CODE"), (301000, "IDLE")],
@@ -88,6 +103,15 @@ with tempfile.TemporaryDirectory(prefix="display-tests-") as temporary:
         ok = run.returncode == 0 and [g[1] for g in got] == [w[1] for w in want] and all(
             abs(g[0] - w[0]) <= 500 for g, w in zip(got, want))
         print(f"screens: {name:13s} {'ok' if ok else 'CHANGED ' + str(got)}")
+        failures += not ok
+
+    # Which layout the track screen used, from the markers the simulator prints.
+    for name, wants in (("radio_to_airplay", ["[radio]", "[airplay]"]), ("radio", ["[radio]"]),
+                        ("airplay", ["[airplay]"])):
+        run = subprocess.run([str(sim), name], capture_output=True, text=True, timeout=120)
+        layouts = [l.split()[2] for l in run.stdout.split("\n") if " PLAYBACK " in l]
+        ok = run.returncode == 0 and layouts[:len(wants)] == wants
+        print(f"layout: {name:16s} {'ok' if ok else 'CHANGED ' + str(layouts)}")
         failures += not ok
 
 sys.exit(1 if failures else 0)

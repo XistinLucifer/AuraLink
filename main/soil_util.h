@@ -7,6 +7,11 @@
 
 #include <stdbool.h>
 
+// Calibration used until the probe is calibrated from the web page: dry in
+// open air reads about the top of the 12-bit ADC range, standing in water about
+// 600. A calibration saved in NVS replaces these.
+#define SOIL_DEFAULT_DRY_RAW 4095
+#define SOIL_DEFAULT_WET_RAW 600
 // Smallest dry-to-wet difference, in ADC counts, that is a usable calibration.
 #define SOIL_MIN_SPAN       200
 // The alert clears only this far above the point where it was raised.

@@ -348,7 +348,9 @@ menu "AuraLink Configuration"
                 help
                     Show the standby animation after this long with nothing
                     playing and no other activity (volume change, pairing,
-                    connection, Wi-Fi change). Playback prevents standby.
+                    connection, Wi-Fi change). Playback prevents standby. An
+                    AirPlay sender that is connected but has not yet sent track
+                    info shows the standby animation straight away.
 
             config DISPLAY_BLANK_TIMEOUT_MS
                 int "Panel off delay after standby starts (ms, 0 to disable)"

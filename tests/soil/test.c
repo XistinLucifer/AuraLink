@@ -10,6 +10,16 @@ int main(void) {
   assert(soil_calibration_valid(3000, 1200));
   assert(soil_calibration_valid(1200, 3000));
 
+  // The built-in calibration is usable and a normal reading maps onto it.
+  assert(SOIL_DEFAULT_DRY_RAW == 4095 && SOIL_DEFAULT_WET_RAW == 600);
+  assert(soil_calibration_valid(SOIL_DEFAULT_DRY_RAW, SOIL_DEFAULT_WET_RAW));
+  assert(soil_reading_plausible(SOIL_DEFAULT_DRY_RAW, SOIL_DEFAULT_DRY_RAW,
+                                SOIL_DEFAULT_WET_RAW));
+  assert(soil_percent(SOIL_DEFAULT_DRY_RAW, SOIL_DEFAULT_DRY_RAW,
+                      SOIL_DEFAULT_WET_RAW) == 0);
+  assert(soil_percent(SOIL_DEFAULT_WET_RAW, SOIL_DEFAULT_DRY_RAW,
+                      SOIL_DEFAULT_WET_RAW) == 100);
+
   // Higher counts when dry (the usual wiring) and the reverse.
   assert(soil_percent(3000, 3000, 1000) == 0);
   assert(soil_percent(2000, 3000, 1000) == 50);

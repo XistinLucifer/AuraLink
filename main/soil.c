@@ -30,8 +30,8 @@ static SemaphoreHandle_t s_lock; // guards s_status and the probe
 static soil_status_t s_status = {
     .raw = -1,
     .alert_percent = CONFIG_SOIL_ALERT_PERCENT,
-    .dry_raw = -1,
-    .wet_raw = -1,
+    .dry_raw = SOIL_DEFAULT_DRY_RAW,
+    .wet_raw = SOIL_DEFAULT_WET_RAW,
 };
 
 // Copy of s_status for readers. s_lock is held for the half second a reading
@@ -40,8 +40,8 @@ static portMUX_TYPE s_snapshot_mux = portMUX_INITIALIZER_UNLOCKED;
 static soil_status_t s_snapshot = {
     .raw = -1,
     .alert_percent = CONFIG_SOIL_ALERT_PERCENT,
-    .dry_raw = -1,
-    .wet_raw = -1,
+    .dry_raw = SOIL_DEFAULT_DRY_RAW,
+    .wet_raw = SOIL_DEFAULT_WET_RAW,
 };
 
 static void publish(void) {

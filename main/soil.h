@@ -13,8 +13,8 @@ typedef struct {
   int raw;     // ADC counts, -1 before the first good read
   int percent; // 0..100, meaningful when valid
   int alert_percent;
-  int dry_raw; // -1 until set
-  int wet_raw; // -1 until set
+  int dry_raw; // built-in default until calibrated from the web page
+  int wet_raw; // built-in default until calibrated from the web page
 } soil_status_t;
 
 typedef enum {

@@ -48,13 +48,13 @@ Open the device's IP address in a browser to manage and monitor AuraLink:
 
 ### Displays and status lighting
 
-- 128×64 SSD1306 OLED status display on the standard N16R8 profile, driven by device state: a boot animation, a first-time Wi-Fi setup screen, a no-Wi-Fi screen, the HomeKit setup code while a controller is pairing, a "connected" animation, an AirPlay volume overlay, a radio connecting animation, playback screens with track details and progress, and a standby/idle logo that powers the panel down after a while.
+- 128×64 SSD1306 OLED status display on the standard N16R8 profile, driven by device state: a boot animation, a first-time Wi-Fi setup screen, a no-Wi-Fi screen, the HomeKit setup code while a controller is pairing, a "connected" animation, an AirPlay volume overlay, a radio connecting animation, playback screens with track details and progress, and a standby/idle logo that powers the panel down after a while. After an AirPlay sender connects, the OLED rests on the standby animation and switches to the track screen when the title, artist or album arrives; a sender that stays connected with nothing playing lets the panel turn off on the usual standby and panel-off delays.
 - 2.8-inch **touchscreen TFT** showing the album cover, a music visualizer, the plant's soil moisture and a single local **mute** button. It is independent of the OLED. See [TFT display](#tft-display-28-inch-ili9341-touch).
 - RGB status LED with brightness control and playback/status indication.
 
 ### Optional plant-soil monitoring
 
-The firmware includes a soil-moisture sensor feature for a houseplant. After calibrating dry and wet readings in the web interface, AuraLink reports moisture percentage and a configurable low-moisture alert, and exposes them to Apple Home as a **Humidity Sensor** ("Soil Moisture") and an **Occupancy Sensor** ("Plant Needs Water") that triggers when the plant needs water.
+The firmware includes a soil-moisture sensor feature for a houseplant. The probe starts with a built-in calibration (dry 4095, wet 600 ADC counts), so a freshly flashed device reports moisture straight away; calibrating the dry and wet points in the web interface replaces it with your own readings, which are kept in flash. AuraLink reports moisture percentage and a configurable low-moisture alert, and exposes them to Apple Home as a **Humidity Sensor** ("Soil Moisture") and an **Occupancy Sensor** ("Plant Needs Water") that triggers when the plant needs water.
 
 The feature is **enabled in the standard N16R8 build** (`CONFIG_SOIL_SENSOR`, on by default) and expects a sensor on the configured ADC and power GPIOs (see the wiring below). Without a sensor connected the rest of the firmware is unaffected; set `CONFIG_SOIL_SENSOR=n` to build without it.
 
@@ -93,11 +93,11 @@ A 240×320 SPI TFT sits beside the OLED, which is unchanged and still shows the 
 
 - **NOW PLAYING** and the album cover on the left.
 - A circular **visualizer** on the right. The outer ring and centre dot follow a frequency analysis of the audio actually being played (AirPlay or radio). It keeps moving while muted, because the music is still streaming.
-- Under a divider, the **snake plant**: its status (**Good**, **Low** within 10 points above the watering level, or **Needs Water**), the calibrated soil moisture percentage and a bar. It shows **Sensor Offline** if a calibrated probe gives no plausible reading and **Not Available** until it is calibrated (see [Plant soil moisture](#plant-soil-moisture)). The reading refreshes at the sensor's interval (10 minutes by default).
+- Under a divider, the **snake plant**: its status (**Good**, **Low** within 10 points above the watering level, or **Needs Water**), the calibrated soil moisture percentage and a bar. It shows **Sensor Offline** if a calibrated probe gives no plausible reading and **Not Available** if the calibration is unusable (see [Plant soil moisture](#plant-soil-moisture)). The reading refreshes at the sensor's interval (10 minutes by default).
 
 The touchscreen has exactly one control, a **local mute** button above the visualizer. It silences AuraLink's own output only; nothing is sent to the iPhone or Mac, and sender volume is untouched. Artwork must be baseline JPEG (what Apple Music and Podcasts send); PNG or progressive covers, and internet radio, show a placeholder.
 
-**Flip clock.** At the moment the OLED starts its standby animation (2 minutes with nothing happening by default), the TFT changes to a flip clock with the date. The TFT stays on: it keeps showing the clock after the OLED panel powers off, and while radio plays or other things wake the OLED. It returns to the screen above only when AirPlay is heard again (music you muted on the TFT counts, so the mute button stays reachable). Because it follows the OLED, the clock does not appear while the OLED never rests, such as with Wi-Fi down or a sender connected that has not played anything.
+**Flip clock.** At the moment the OLED starts its standby animation (2 minutes with nothing happening by default), the TFT changes to a flip clock with the date. The TFT stays on: it keeps showing the clock after the OLED panel powers off, and while radio plays or other things wake the OLED. It returns to the screen above only when AirPlay is heard again (music you muted on the TFT counts, so the mute button stays reachable). Because it follows the OLED, the clock does not appear while the OLED never rests, such as with Wi-Fi down.
 
 The time comes from `pool.ntp.org`, so the cards show dashes until the first sync. It is 12-hour at UTC+6 by default; change `CONFIG_TFT_CLOCK_UTC_OFFSET_MINUTES` and `CONFIG_TFT_CLOCK_24_HOUR` under *TFT Display* (daylight saving is not applied).
 

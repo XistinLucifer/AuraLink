@@ -306,10 +306,37 @@ static void send_dirty_rows(void) {
   s_shadow_valid = true;
 }
 
+// The display now belongs to another kind of input (radio <-> AirPlay): forget
+// the previous input's track and layout, so a radio station's LIVE line and
+// title don't outlive the stream that produced them. Caller must hold
+// s_display_mux.
+static void switch_source_locked(bool radio) {
+  s_display.radio = radio;
+  memset(s_display.title, 0, sizeof(s_display.title));
+  memset(s_display.artist, 0, sizeof(s_display.artist));
+  memset(s_display.album, 0, sizeof(s_display.album));
+  s_display.duration_secs = 0;
+  s_display.position_secs = 0;
+  s_display.sync_time_us = 0;
+  s_display.dirty = true;
+  scroll_reset();
+}
+
 static void snapshot_playback(display_snapshot_t *snap_out) {
   display_snapshot_t snap;
 
+  // The aggregate playback events don't announce a change of input while the
+  // device stays connected (an AirPlay sender connects while the radio plays,
+  // then the radio is stopped: nothing new is reported), so ask which input
+  // holds the display.
+  const bool radio_active =
+      playback_events_active_source() == PLAYBACK_SOURCE_RADIO;
+
   taskENTER_CRITICAL(&s_display_mux);
+  if (s_display.state != DISPLAY_STATE_STANDBY &&
+      s_display.radio != radio_active) {
+    switch_source_locked(radio_active);
+  }
   memcpy(snap.title, s_display.title, sizeof(snap.title));
   memcpy(snap.artist, s_display.artist, sizeof(snap.artist));
   memcpy(snap.album, s_display.album, sizeof(snap.album));
@@ -472,6 +499,11 @@ static void on_playback_event(playback_source_t source, playback_event_t event,
 
   case PLAYBACK_EVENT_METADATA:
     if (data) {
+      // Metadata comes only from the input holding the display, so it says
+      // which kind of input that is, even if no connect event announced it.
+      if (s_display.radio != (source == PLAYBACK_SOURCE_RADIO)) {
+        switch_source_locked(source == PLAYBACK_SOURCE_RADIO);
+      }
       // Detect a real track change so we know when position=0 is legitimate
       // (start of a new track) vs. a spurious mid-song reset from AirPlay.
       bool track_changed = data->metadata.title[0] &&
@@ -661,6 +693,12 @@ static screen_t poll_wifi(int64_t now) {
   return SCREEN_NONE; // still connecting; don't flash the dinosaur
 }
 
+// True once the sender has said what it is playing. Progress-only updates carry
+// no text, so they don't count.
+static bool has_track_info(const display_snapshot_t *play) {
+  return play->title[0] || play->artist[0] || play->album[0];
+}
+
 static screen_t pick_screen(const view_t *view, int64_t now, screen_t wifi,
                             bool radio_loading) {
   if (s_task_state.boot_active) {
@@ -682,6 +720,29 @@ static screen_t pick_screen(const view_t *view, int64_t now, screen_t wifi,
     return SCREEN_RADIO;
   }
 
+  const int64_t last = view->activity_us > s_task_state.local_activity_us
+                           ? view->activity_us
+                           : s_task_state.local_activity_us;
+  const int64_t idle_us = now - last;
+  const int64_t standby_us = (int64_t)CONFIG_DISPLAY_STANDBY_TIMEOUT_MS * 1000;
+  const int64_t blank_us = (int64_t)CONFIG_DISPLAY_BLANK_TIMEOUT_MS * 1000;
+
+  // An AirPlay sender that has connected but not yet said what it is playing
+  // has nothing for the track screen. Rest on standby (the logo, when the
+  // standby animation is disabled) until its title, artist or album arrives.
+  // Audio already playing keeps the panel on; with nothing playing it sleeps
+  // on the same timing as any other idle panel.
+  const bool awaiting_track = !view->play.radio &&
+                              view->play.state != DISPLAY_STATE_STANDBY &&
+                              !has_track_info(&view->play);
+  if (awaiting_track) {
+    if (view->play.state != DISPLAY_STATE_PLAYING && blank_us > 0 &&
+        idle_us >= standby_us + blank_us) {
+      return SCREEN_OFF;
+    }
+    return standby_us > 0 ? SCREEN_STANDBY : SCREEN_IDLE;
+  }
+
   // Playing, or a source that has just connected, keeps the panel on. A
   // paused session counts as idle, so the panel can still rest.
   const bool busy = view->play.state == DISPLAY_STATE_PLAYING ||
@@ -689,13 +750,6 @@ static screen_t pick_screen(const view_t *view, int64_t now, screen_t wifi,
   if (busy) {
     return SCREEN_PLAYBACK;
   }
-
-  const int64_t last = view->activity_us > s_task_state.local_activity_us
-                           ? view->activity_us
-                           : s_task_state.local_activity_us;
-  const int64_t idle_us = now - last;
-  const int64_t standby_us = (int64_t)CONFIG_DISPLAY_STANDBY_TIMEOUT_MS * 1000;
-  const int64_t blank_us = (int64_t)CONFIG_DISPLAY_BLANK_TIMEOUT_MS * 1000;
 
   if (blank_us > 0 && idle_us >= standby_us + blank_us) {
     return SCREEN_OFF;
