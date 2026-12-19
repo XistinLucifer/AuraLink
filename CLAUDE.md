@@ -13,7 +13,7 @@ AuraLink is firmware for one hardware target: **ESP32-S3 N16R8** (16 MB flash, 8
 - AirPlay 2 audio playback
 - HTTPS MP3 internet radio
 - Native Apple HomeKit controls for radio playback/station selection and LED power/brightness
-- Soil moisture sensor for a plant, shown in HomeKit and the web UI
+- Soil moisture sensor for a plant, shown in the web UI and on the TFT (not exposed to HomeKit)
 - 2.8-inch ILI9341 TFT with XPT2046 touch (`components/tft_display/`): album cover, music visualizer and soil moisture screen with one local-mute button, and a flip clock while the OLED is in standby, no LVGL
 
 This is not a general multi-board firmware. Do not reintroduce support for removed boards, DACs, displays, transports, or optional audio backends without an explicit project requirement.
@@ -97,7 +97,7 @@ If a checkout already exists, initialize them with `git submodule update --init 
 
 - **AirPlay volume:** preserve the per-session AirPlay volume path, including RTSP `SET_PARAMETER`, `airplay_set_volume(db)`, and DACP-related state/notifications. Do not remove or bypass sender-controlled AirPlay volume.
 - **Internet radio volume:** radio output is fixed at unity gain (0 dB). Do not add a user-adjustable local audio-volume setting or persist a global local-volume value.
-- **HomeKit:** expose the radio controls and the LED On/brightness controls. Do not add a TelevisionSpeaker service or HomeKit speaker volume/mute controls.
+- **HomeKit:** expose the radio controls and the LED On/brightness controls. Do not add a TelevisionSpeaker service or HomeKit speaker volume/mute controls. Do not expose the soil sensor to HomeKit.
 - **LED brightness is not audio volume.** Keep its HomeKit and web controls independent.
 - **Audio routing:** keep source-specific playback state and transitions intact. Radio playback must not inherit a previous AirPlay session's gain.
 - **Hardware scope:** the supported output is the PCM51xx I²S DAC. Do not restore Bluetooth, USB audio, Ethernet, S/PDIF, software EQ, alternate DACs, or LVGL support as incidental cleanup. The `tft_display` component is a permanent part of the product: it is always built, so do not add a switch or a build that leaves it out. Its only control is local mute (never remote transport, volume or DACP/MRP commands).

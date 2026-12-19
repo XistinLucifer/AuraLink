@@ -13,9 +13,6 @@
 #include "led.h"
 #include "radio.h"
 #include "settings.h"
-#if CONFIG_SOIL_SENSOR
-#include "soil.h"
-#endif
 #include "wifi.h"
 
 #include <stdio.h>
@@ -48,16 +45,6 @@ static void on_pairing(homekit_pairing_event_t event, const char *setup_code) {
   }
 }
 
-#if CONFIG_SOIL_SENSOR
-static bool get_soil(int *percent, bool *needs_water) {
-  soil_status_t soil;
-  soil_get_status(&soil);
-  *percent = soil.percent;
-  *needs_water = soil.needs_water;
-  return soil.valid;
-}
-#endif
-
 static const homekit_ops_t OPS = {
     .network_ready = wifi_is_connected,
     .station_count = radio_station_count,
@@ -71,9 +58,6 @@ static const homekit_ops_t OPS = {
     .get_led_enabled = led_get_enabled,
     .set_led_enabled = led_set_enabled,
     .pairing = on_pairing,
-#if CONFIG_SOIL_SENSOR
-    .get_soil = get_soil,
-#endif
 };
 
 void homekit_glue_start(void) {

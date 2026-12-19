@@ -5,7 +5,6 @@ if(CONFIG_AURALINK_HOMEKIT)
         "homekit_state.c"
         "homekit_radio.c"
         "homekit_led.c"
-        "homekit_soil.c"
         "homekit_port.c")
 endif()
 

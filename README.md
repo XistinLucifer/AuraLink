@@ -54,7 +54,7 @@ Open the device's IP address in a browser to manage and monitor AuraLink:
 
 ### Optional plant-soil monitoring
 
-The firmware includes a soil-moisture sensor feature for a houseplant. The probe starts with a built-in calibration (dry 4095, wet 600 ADC counts), so a freshly flashed device reports moisture straight away; calibrating the dry and wet points in the web interface replaces it with your own readings, which are kept in flash. AuraLink reports moisture percentage and a configurable low-moisture alert, and exposes them to Apple Home as a **Humidity Sensor** ("Soil Moisture") and an **Occupancy Sensor** ("Plant Needs Water") that triggers when the plant needs water.
+The firmware includes a soil-moisture sensor feature for a houseplant. The probe starts with a built-in calibration (dry 4095, wet 600 ADC counts), so a freshly flashed device reports moisture straight away; calibrating the dry and wet points in the web interface replaces it with your own readings, which are kept in flash. AuraLink reports moisture percentage and a configurable low-moisture alert in the web interface and on the TFT. The soil sensor is not exposed to Apple Home.
 
 The feature is **enabled in the standard N16R8 build** (`CONFIG_SOIL_SENSOR`, on by default) and expects a sensor on the configured ADC and power GPIOs (see the wiring below). Without a sensor connected the rest of the firmware is unaffected; set `CONFIG_SOIL_SENSOR=n` to build without it.
 
