@@ -81,13 +81,10 @@ uint32_t audio_engine_v2_begin_epoch(audio_engine_v2_t *engine,
   engine->concealed_samples = 0;
   engine->blocks_inserted = 0;
   engine->blocks_rejected = 0;
-  engine->last_status_log_us = 0;
   engine->conceal_events = 0;
-  engine->conceal_events_logged = 0;
   // audio_scheduler_begin_epoch() zeroed the live trim count, so the snapshot
   // has to follow it: otherwise the next status line subtracts the old total
   // from zero and reports the per-second rate as a wrapped uint32.
-  engine->drift_servo_trims_logged = 0;
   engine->last_conceal_gap_rtp = 0;
   __atomic_store_n(&engine->diag_rx_packets, 0, __ATOMIC_RELAXED);
   __atomic_store_n(&engine->diag_gate_drops, 0, __ATOMIC_RELAXED);
@@ -510,59 +507,11 @@ size_t audio_engine_v2_render(audio_engine_v2_t *engine,
     /* Concealment is recorded, never logged from here.  This runs on the I2S
      * playback task: a formatted ESP_LOGW plus a timeline dump can block for
      * milliseconds on the UART mutex, and a burst of holes would then starve
-     * the very task that has to drain them.  The 1 Hz status line below
-     * reports the accumulated counters instead. */
+     * the very task that has to drain them. */
     engine->conceal_events++;
     engine->last_conceal_gap_rtp = cursor_before;
   }
   engine->concealed_samples += concealed;
 
-  int64_t now_us = esp_timer_get_time();
-  if (engine->scheduler.state == AUDIO_SCHED_PLAYING &&
-      now_us - engine->last_status_log_us >= 1000000LL) {
-    engine->last_status_log_us = now_us;
-    int32_t filtered_samples = engine->scheduler.playout_error_samples;
-    int32_t raw_samples = engine->scheduler.raw_playout_error_samples;
-    int32_t span_samples = engine->scheduler.raw_error_span_valid
-                               ? engine->scheduler.raw_error_max_samples -
-                                     engine->scheduler.raw_error_min_samples
-                               : 0;
-    engine->scheduler.raw_error_span_valid = false;
-    int32_t filtered_us = 0;
-    int32_t raw_us = 0;
-    int32_t span_us = 0;
-    if (engine->format.sample_rate > 0) {
-      filtered_us = (int32_t)(((int64_t)filtered_samples * 1000000LL) /
-                              engine->format.sample_rate);
-      raw_us = (int32_t)(((int64_t)raw_samples * 1000000LL) /
-                         engine->format.sample_rate);
-      span_us = (int32_t)(((int64_t)span_samples * 1000000LL) /
-                          engine->format.sample_rate);
-    }
-    uint32_t raw_abs_us =
-        (uint32_t)(raw_us < 0 ? -(int64_t)raw_us : (int64_t)raw_us);
-    uint32_t filtered_abs_us =
-        (uint32_t)(filtered_us < 0 ? -(int64_t)filtered_us
-                                   : (int64_t)filtered_us);
-    const uint64_t new_conceals =
-        engine->conceal_events - engine->conceal_events_logged;
-    engine->conceal_events_logged = engine->conceal_events;
-    const uint32_t new_trims =
-        engine->scheduler.drift_servo_trims - engine->drift_servo_trims_logged;
-    engine->drift_servo_trims_logged = engine->scheduler.drift_servo_trims;
-    ESP_LOGI(TAG,
-             "playout: raw=%s%" PRIu32 ".%03" PRIu32 " ms span=%" PRId32
-             " us filt=%s%" PRIu32 ".%03" PRIu32 " ms (%" PRId32
-             " smp) drift=%" PRId32 " ppm trims=%" PRIu32 "/s (%" PRIu32
-             ") steps=%" PRIu32 " buffered=%u concealed=%" PRIu64
-             " holes=%" PRIu64 " (+%" PRIu64 ")",
-             raw_us < 0 ? "-" : "", raw_abs_us / 1000U, raw_abs_us % 1000U,
-             span_us, filtered_us < 0 ? "-" : "", filtered_abs_us / 1000U,
-             filtered_abs_us % 1000U, filtered_samples,
-             engine->scheduler.estimated_drift_ppm, new_trims,
-             engine->scheduler.drift_servo_trims, engine->scheduler.drift_steps,
-             (unsigned)audio_timeline_count(&engine->timeline),
-             engine->concealed_samples, engine->conceal_events, new_conceals);
-  }
   return produced;
 }

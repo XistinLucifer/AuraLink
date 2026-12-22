@@ -29,7 +29,6 @@
 #define RESEND_ERROR_BACKOFF_US 300000 // Backoff after sendto failure
 // Requests per pass over the missing packets, one per run of them.
 #define RESEND_MAX_REQUESTS 16
-#define RESEND_REPORT_US    1000000
 
 #if CONFIG_FREERTOS_UNICORE
 #define AUDIO_TASK_CORE 0
@@ -141,38 +140,6 @@ static void resend_sync(audio_receiver_state_t *state) {
   }
 }
 
-/* Once a second while packets go astray, what became of them.  queue_max is
- * the most still waiting on the socket after a read: the socket drops what
- * does not fit, so a queue near its limit means this task fell behind, and
- * a short one that the packets never reached the board.  ask_ms is the time
- * this task spent sending requests, which it cannot spend reading. */
-static void resend_report(audio_receiver_state_t *state, int64_t now) {
-  if (now - state->resend_report_us < RESEND_REPORT_US) {
-    return;
-  }
-  state->resend_report_us = now;
-
-  rtp_resend_counts_t *c = &state->resend.counts;
-  const uint32_t events = c->skipped + c->resent + c->late + c->expired +
-                          c->unwanted + state->resend_rejected;
-  if (events != 0U) {
-    ESP_LOGI(
-        TAG,
-        "loss: rx=%" PRIu32 " skipped=%" PRIu32 " resent=%" PRIu32
-        " late=%" PRIu32 " expired=%" PRIu32 " unwanted=%" PRIu32
-        " asked=%" PRIu32 " in %" PRIu32 " open=%" PRIu32 " gave_up=%" PRIu32
-        " ask_ms=%" PRIu32 " queue_max=%" PRIu32 " B rejected=%" PRIu32,
-        c->received, c->skipped, c->resent, c->late, c->expired, c->unwanted,
-        c->asked, c->requests, rtp_resend_outstanding(&state->resend),
-        c->gave_up, (uint32_t)(state->resend_send_us / 1000),
-        state->resend_queue_max, state->resend_rejected);
-  }
-  memset(c, 0, sizeof(*c));
-  state->resend_send_us = 0;
-  state->resend_queue_max = 0;
-  state->resend_rejected = 0;
-}
-
 /* Asks for the missing packets that could still play and are due to be
  * asked for; rtp_resend.h has the limits.  Runs after every packet and on
  * every receive timeout, so a hole is asked for as soon as it opens.
@@ -199,11 +166,6 @@ static void resend_service(audio_receiver_state_t *state, bool backlog) {
       break;
     }
   }
-  if (n > 0) {
-    state->resend_send_us += (uint32_t)(esp_timer_get_time() - now);
-  }
-
-  resend_report(state, now);
 }
 
 /* What became of the packets, every PKT_REPORT_US while any fail to decrypt
@@ -264,9 +226,8 @@ static bool realtime_receive_packet(audio_stream_t *stream, uint8_t *packet,
   state->stats.packets_received++;
   s_pkt.received++;
   int queued = 0;
-  if (ioctl(state->data_socket, FIONREAD, &queued) == 0 &&
-      (uint32_t)queued > state->resend_queue_max) {
-    state->resend_queue_max = (uint32_t)queued;
+  if (ioctl(state->data_socket, FIONREAD, &queued) != 0) {
+    queued = 0;
   }
 
   const uint8_t *rtp_data = packet;
@@ -328,7 +289,6 @@ static bool realtime_receive_packet(audio_stream_t *stream, uint8_t *packet,
 
   if (!audio_stream_process_frame(state, timestamp, audio_data, audio_len)) {
     state->stats.packets_dropped++;
-    state->resend_rejected++;
     s_pkt.rejected++;
   } else {
     s_pkt.accepted++;

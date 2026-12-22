@@ -26,12 +26,9 @@ typedef struct {
   uint64_t blocks_inserted;
   uint64_t blocks_rejected;
   uint64_t concealed_samples;
-  int64_t last_status_log_us;
   uint64_t conceal_events;
-  /* Conceal activity since the last status log, so the render path never has
-   * to format a message itself. */
-  uint64_t conceal_events_logged;
-  uint32_t drift_servo_trims_logged;
+  /* Conceal activity is only counted, so the render path never has to format
+   * a message itself. */
   uint32_t last_conceal_gap_rtp;
 
   /* Per-epoch ingress/decode diagnostics. Atomic increments are used because
